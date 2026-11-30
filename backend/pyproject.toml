@@ -17,9 +17,9 @@ dependencies = [
     # bodies). 1.3.1 fixes both.
     "starlette>=1.3.1",
     "uvicorn[standard]>=0.32.0",
-    "sqlalchemy[asyncio]>=2.0.36",
+    "sqlalchemy[asyncio]>=2.1.9",
     "asyncpg>=0.30.0",
-    "alembic>=1.14.0",
+    "alembic>=1.20.1",
     "pgvector>=0.3.5",
     "pydantic>=2.9.0",
     # >=2.14.2: GHSA-4xgf-cpjx-pc3j (NestedSecretsSettingsSource followed
@@ -34,7 +34,7 @@ dependencies = [
     # analysis / thumbnailing of user-uploaded and URL-imported images).
     # 13.0.0 fixes all of them.
     "Pillow>=13.0.0",
-    "google-genai>=1.0.0",
+    "google-genai>=3.6.1",
     "beautifulsoup4>=4.12.3",
     # Pinned explicitly: idna is only a transitive dependency (pulled in by
     # httpx/anyio, which perform every outbound HTTPS request this service

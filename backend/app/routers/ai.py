@@ -299,12 +299,15 @@ async def generate_image(
                 raise HTTPException(status_code=502, detail="KI-Bildgenerierung fehlgeschlagen.") from None
             continue
 
-        # Bild-Part aus Antwort extrahieren (Denk-Parts können Entwürfe sein)
-        if response.candidates:
-            for part in response.candidates[0].content.parts:
-                if part.inline_data and part.inline_data.data and not part.thought:
-                    image_bytes = part.inline_data.data
-                    break
+        # Bild-Part aus Antwort extrahieren (Denk-Parts können Entwürfe sein).
+        # Ohne Bild (z.B. finish_reason IMAGE_SAFETY/NO_IMAGE) liefert Gemini
+        # einen Kandidaten ohne content bzw. parts — dann greift der Retry.
+        candidate = response.candidates[0] if response.candidates else None
+        parts = (candidate.content.parts if candidate and candidate.content else None) or []
+        for part in parts:
+            if part.inline_data and part.inline_data.data and not part.thought:
+                image_bytes = part.inline_data.data
+                break
 
         if image_bytes:
             logger.info(f"Bild generiert nach {attempt} Versuch(en), {len(image_bytes)} Bytes")
@@ -312,16 +315,19 @@ async def generate_image(
 
         # Log what we got instead
         parts_info = []
-        if response.candidates:
-            for part in response.candidates[0].content.parts:
-                if part.text:
-                    parts_info.append(f"text({len(part.text)} chars)")
-                elif part.inline_data:
-                    size = len(part.inline_data.data) if part.inline_data.data else 0
-                    parts_info.append(f"inline_data(mime={part.inline_data.mime_type}, size={size})")
-                else:
-                    parts_info.append("unknown_part")
-        logger.warning(f"Kein Bild in Versuch {attempt}/{max_attempts}. Response parts: {parts_info}")
+        for part in parts:
+            if part.text:
+                parts_info.append(f"text({len(part.text)} chars)")
+            elif part.inline_data:
+                size = len(part.inline_data.data) if part.inline_data.data else 0
+                parts_info.append(f"inline_data(mime={part.inline_data.mime_type}, size={size})")
+            else:
+                parts_info.append("unknown_part")
+        finish_reason = getattr(candidate, "finish_reason", None) if candidate else None
+        logger.warning(
+            f"Kein Bild in Versuch {attempt}/{max_attempts} (finish_reason={finish_reason}). "
+            f"Response parts: {parts_info}"
+        )
 
     if not image_bytes:
         raise HTTPException(status_code=502, detail="Kein Bild in der KI-Antwort enthalten (nach 3 Versuchen).")

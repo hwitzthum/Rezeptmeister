@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import HTTPException
 from google import genai
+from google.genai import types
 
 from app.config import get_settings
 
@@ -115,8 +116,12 @@ def get_gemini_client(api_key: str) -> genai.Client:
     Gibt einen genai.Client für den gegebenen API-Key zurück.
     Kein process-weites Caching: BYOK-Schlüssel werden nicht als
     Klartext im Speicher gehalten.
+
+    api_version="v1beta" ist Pflicht: Seit google-genai 3.0 ist `v1` der
+    Standard, die verwendeten Preview-Modelle (Embedding, OCR) gibt es aber
+    nur unter v1beta — unter v1 antwortet Gemini mit 404.
     """
-    return genai.Client(api_key=api_key)
+    return genai.Client(api_key=api_key, http_options=types.HttpOptions(api_version="v1beta"))
 
 
 def map_gemini_error(exc: Exception, fallback: str = "KI-Dienst momentan nicht verfügbar.") -> HTTPException:

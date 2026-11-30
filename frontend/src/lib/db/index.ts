@@ -25,9 +25,10 @@ function getDb() {
   // prepare: false — Pflicht am Supabase-Pooler (Supavisor, Port 6543,
   // Transaction-Modus). Mit benannten Prepared Statements landet ein Statement
   // auf einem Backend, das es nie gesehen hat ("prepared statement ... does not
-  // exist"). postgres.js wiederholt den Aufruf dann still — innerhalb einer
-  // Transaktion antwortet Postgres auf das wiederholte COMMIT mit ROLLBACK,
-  // ohne Fehler: die Route meldet 201, die Zeile existiert aber nie.
+  // exist"). postgres.js wiederholt den Aufruf dann — innerhalb einer
+  // Transaktion antwortet Postgres auf das COMMIT mit ROLLBACK. Bis
+  // postgres.js 3 blieb das still (Route meldet 201, Zeile existiert nie);
+  // ab Version 4 schlägt die Transaktion mit TRANSACTION_ROLLED_BACK fehl.
   const client =
     globalForDb.pgClient ??
     postgres(url, {
