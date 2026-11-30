@@ -115,8 +115,11 @@ jobs:
       # --autogenerate" vor, sie zu loeschen, und Render spielt die Migration
       # beim Deploy ein. db/init.sql enthaelt bereits alle Migrationen, daher
       # stamp statt upgrade.
+      # app.config verlangt INTERNAL_SECRET (>= 32 Zeichen) schon beim Laden
+      # der Modelle; der Wert wird hier nicht benutzt, also ein Wegwerfwert.
       - name: Alembic-Modelle gegen Schema pruefen
         run: |
+          export INTERNAL_SECRET="$(openssl rand -hex 32)"
           uv run alembic stamp head
           uv run alembic check
       # Regeln stehen in pyproject.toml ([tool.ruff]); ruff ist in den
