@@ -12,7 +12,6 @@ import base64
 import logging
 import os
 import tempfile
-from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException
@@ -32,7 +31,7 @@ class SemanticSearchRequest(BaseModel):
     query: str = Field(default="", max_length=1000)
     limit: int = 10
     user_id: UUID  # typed as UUID so Pydantic validates format before any DB call
-    image_base64: Optional[str] = None  # Cross-Modal: Base64-kodiertes Bild
+    image_base64: str | None = None  # Cross-Modal: Base64-kodiertes Bild
 
     @field_validator("limit")
     @classmethod
@@ -41,7 +40,7 @@ class SemanticSearchRequest(BaseModel):
 
     @field_validator("image_base64")
     @classmethod
-    def check_image_size(cls, v: Optional[str]) -> Optional[str]:
+    def check_image_size(cls, v: str | None) -> str | None:
         # ~10 MB raw → ~13.4 MB base64
         if v is not None and len(v) > 14_000_000:
             raise ValueError("Bild zu gross (max. 10 MB).")
@@ -52,9 +51,9 @@ class HybridSearchRequest(BaseModel):
     query: str = Field(max_length=1000)
     limit: int = 10
     user_id: UUID  # typed as UUID so Pydantic validates format before any DB call
-    kategorie: Optional[str] = Field(default=None, max_length=100)
-    kueche: Optional[str] = Field(default=None, max_length=100)
-    schwierigkeit: Optional[str] = Field(default=None, max_length=50)
+    kategorie: str | None = Field(default=None, max_length=100)
+    kueche: str | None = Field(default=None, max_length=100)
+    schwierigkeit: str | None = Field(default=None, max_length=50)
 
     @field_validator("query")
     @classmethod
@@ -72,16 +71,16 @@ class HybridSearchRequest(BaseModel):
 class RecipeSearchResult(BaseModel):
     id: str
     title: str
-    description: Optional[str]
-    category: Optional[str]
-    cuisine: Optional[str]
-    difficulty: Optional[str]
-    prep_time_minutes: Optional[int]
-    cook_time_minutes: Optional[int]
-    total_time_minutes: Optional[int]
+    description: str | None
+    category: str | None
+    cuisine: str | None
+    difficulty: str | None
+    prep_time_minutes: int | None
+    cook_time_minutes: int | None
+    total_time_minutes: int | None
     servings: int
     is_favorite: bool
-    thumbnail_url: Optional[str]
+    thumbnail_url: str | None
     score: float
 
 
@@ -138,7 +137,7 @@ def _row_to_result(row) -> RecipeSearchResult:
 @router.post("/semantic", response_model=list[RecipeSearchResult])
 async def semantic_search(
     body: SemanticSearchRequest,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ) -> list[RecipeSearchResult]:
     """
     Semantische Vektorsuche via cosine similarity (HNSW-Index via halfvec cast).
@@ -173,7 +172,7 @@ async def semantic_search(
                 query_vector = await embed_text(body.query, x_gemini_api_key, is_query=True)
         except Exception as e:
             logger.error(f"Semantic-Query-Embedding-Fehler: {type(e).__name__}: {e}")
-            raise HTTPException(502, detail="Embedding-Berechnung fehlgeschlagen.")
+            raise HTTPException(502, detail="Embedding-Berechnung fehlgeschlagen.") from None
 
         vec = _vec_str(query_vector)
 
@@ -216,7 +215,7 @@ async def semantic_search(
 @router.post("/hybrid", response_model=list[RecipeSearchResult])
 async def hybrid_search(
     body: HybridSearchRequest,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ) -> list[RecipeSearchResult]:
     """
     Hybridsuche: Volltext (PostgreSQL FTS tsvector) + Vektor (cosine similarity)
@@ -241,7 +240,7 @@ async def hybrid_search(
             query_vector = await embed_text(body.query, x_gemini_api_key, is_query=True)
         except Exception as e:
             logger.error(f"Hybrid-Query-Embedding-Fehler: {type(e).__name__}: {e}")
-            raise HTTPException(502, detail="Embedding-Berechnung fehlgeschlagen.")
+            raise HTTPException(502, detail="Embedding-Berechnung fehlgeschlagen.") from None
 
         vec = _vec_str(query_vector)
 

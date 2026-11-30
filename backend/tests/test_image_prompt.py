@@ -20,7 +20,10 @@ from app.services.image_prompt_service import (
 
 
 def _prompts(n: int, **kwargs: object) -> list[str]:
-    return [build_image_prompt("Zürcher Geschnetzeltes", ["Kalbfleisch", "Rahm"], seed=str(i), **kwargs) for i in range(n)]
+    return [
+        build_image_prompt("Zürcher Geschnetzeltes", ["Kalbfleisch", "Rahm"], seed=str(i), **kwargs)
+        for i in range(n)
+    ]
 
 
 def test_titel_und_zutaten_stehen_immer_im_prompt():

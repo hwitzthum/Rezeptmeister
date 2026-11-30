@@ -6,7 +6,7 @@ getestet werden können. Der Prompt ist bewusst fordernd formuliert — bei
 «2–3 Vorschläge» liefert das Modell zwei, bei «genau drei» drei.
 """
 
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -18,7 +18,7 @@ ANZAHL_ERSATZ = 3
 
 class SubstituteRequest(BaseModel):
     ingredient: Annotated[str, Field(min_length=1, max_length=200)]
-    amount: Optional[float] = None
+    amount: float | None = None
     unit: Annotated[str, Field(max_length=20)] = ""
     recipe_title: Annotated[str, Field(max_length=500)] = ""
     other_ingredients: list[Annotated[str, Field(max_length=200)]] = Field(default=[], max_length=200)

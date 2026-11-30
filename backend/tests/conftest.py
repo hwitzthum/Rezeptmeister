@@ -68,6 +68,7 @@ except ImportError:
 # Die Importe stehen bewusst nach den Mocks oben: sie ziehen app.* nach und
 # muessen die ersetzten Module vorfinden (E402 ist hier gewollt).
 import pathlib  # noqa: E402
+
 import pytest  # noqa: E402
 
 # ── DB-Verfuegbarkeit fuer Integrationstests ──────────────────────────────────

@@ -10,7 +10,7 @@ und füllt `repair_plan` — die Nutzerin bekommt nie einen halben Plan.
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -39,15 +39,15 @@ class PlanCandidate(BaseModel):
 
     i: int = Field(ge=0)
     t: Annotated[str, Field(max_length=500)]
-    c: Optional[Annotated[str, Field(max_length=100)]] = None
-    k: Optional[Annotated[str, Field(max_length=100)]] = None
-    m: Optional[int] = None
+    c: Annotated[str, Field(max_length=100)] | None = None
+    k: Annotated[str, Field(max_length=100)] | None = None
+    m: int | None = None
     p: int = 4
     tg: list[Annotated[str, Field(max_length=50)]] = Field(default=[], max_length=20)
     f: int = 0
-    r: Optional[float] = None
+    r: float | None = None
     n: int = 0
-    d: Optional[int] = None
+    d: int | None = None
     v: int = 0
 
 
@@ -61,7 +61,7 @@ class PlanWeekRequest(BaseModel):
     slots: list[PlanSlot] = Field(min_length=1, max_length=28)
     candidates: list[PlanCandidate] = Field(default=[], max_length=120)
     vegetarian_min: int = Field(0, ge=0, le=28)
-    max_minutes_weekday: Optional[int] = Field(None, ge=5, le=480)
+    max_minutes_weekday: int | None = Field(None, ge=5, le=480)
     vary_cuisine: bool = True
     use_leftovers: bool = False
     new_suggestions_max: int = Field(0, ge=0, le=7)
@@ -77,11 +77,11 @@ class PlanWeekRequest(BaseModel):
 class PlanEntry(BaseModel):
     day_index: int
     meal_type: str
-    candidate_index: Optional[int] = None
-    new_title: Optional[str] = None
-    new_description: Optional[str] = None
+    candidate_index: int | None = None
+    new_title: str | None = None
+    new_description: str | None = None
     reason: str = ""
-    leftover_of_day: Optional[int] = None
+    leftover_of_day: int | None = None
 
 
 class PlanWeekResponse(BaseModel):
@@ -344,7 +344,12 @@ def repair_plan(entries: list[PlanEntry], body: PlanWeekRequest) -> tuple[list[P
         cand = by_index.get(e.candidate_index)
         if cand is None:
             continue
-        if slot.is_weekday and body.max_minutes_weekday is not None and cand.m is not None and cand.m > body.max_minutes_weekday:
+        if (
+            slot.is_weekday
+            and body.max_minutes_weekday is not None
+            and cand.m is not None
+            and cand.m > body.max_minutes_weekday
+        ):
             continue
         already = used_counts.get(cand.i, 0)
         if already >= 1:
@@ -387,6 +392,16 @@ def fill_remaining(kept: dict[str, PlanEntry], body: PlanWeekRequest, used_count
             if e.day_index == day and e.candidate_index is not None and by_index[e.candidate_index].k
         }
 
+    def eligible(c: PlanCandidate, slot: PlanSlot, allow_reuse: bool) -> bool:
+        if not allow_reuse and used_counts.get(c.i, 0) > 0:
+            return False
+        return not (
+            slot.is_weekday
+            and body.max_minutes_weekday is not None
+            and c.m is not None
+            and c.m > body.max_minutes_weekday
+        )
+
     for slot in slots:
         key = slot_key(slot.day_index, slot.meal_type)
         if key in kept:
@@ -394,17 +409,10 @@ def fill_remaining(kept: dict[str, PlanEntry], body: PlanWeekRequest, used_count
         need_veg = veg_count() < body.vegetarian_min
         neighbours = cuisine_of_day(slot.day_index - 1) | cuisine_of_day(slot.day_index + 1)
 
-        def eligible(c: PlanCandidate, allow_reuse: bool) -> bool:
-            if not allow_reuse and used_counts.get(c.i, 0) > 0:
-                return False
-            if slot.is_weekday and body.max_minutes_weekday is not None and c.m is not None and c.m > body.max_minutes_weekday:
-                return False
-            return True
-
-        pool = [c for c in body.candidates if eligible(c, allow_reuse=False)]
+        pool = [c for c in body.candidates if eligible(c, slot, allow_reuse=False)]
         reused = False
         if not pool:
-            pool = [c for c in body.candidates if eligible(c, allow_reuse=True)]
+            pool = [c for c in body.candidates if eligible(c, slot, allow_reuse=True)]
             reused = True
         if not pool:
             continue  # gar nichts passt — bleibt offen, taucht in issues_remaining auf

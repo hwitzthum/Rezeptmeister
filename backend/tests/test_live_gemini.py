@@ -12,8 +12,8 @@ Führe aus mit:
 import os
 import pathlib
 import re
-import pytest
 
+import pytest
 
 # ── Schlüssel laden ────────────────────────────────────────────────────────────
 
@@ -103,10 +103,11 @@ class TestLiveEmbedText:
     async def test_similar_texts_closer_than_unrelated(self):
         """Ähnliche Texte sollen einen höheren Kosinus-Score haben."""
         import math
+
         from app.services.embedding_service import embed_text
 
         def cosine(a: list[float], b: list[float]) -> float:
-            dot = sum(x * y for x, y in zip(a, b))
+            dot = sum(x * y for x, y in zip(a, b, strict=True))
             na = math.sqrt(sum(x ** 2 for x in a))
             nb = math.sqrt(sum(x ** 2 for x in b))
             return dot / (na * nb) if na and nb else 0.0
@@ -169,7 +170,7 @@ class TestLiveEmbedImage:
 class TestLiveOcr:
     @pytest.mark.asyncio
     async def test_extracts_recipe_from_image(self, tmp_path):
-        from app.services.ocr_service import extract_recipe_from_image, OcrResult
+        from app.services.ocr_service import OcrResult, extract_recipe_from_image
 
         img_path = tmp_path / "rezept.png"
         _make_recipe_image(img_path)

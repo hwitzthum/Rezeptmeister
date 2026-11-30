@@ -46,9 +46,9 @@ async def import_url(
         raise HTTPException(
             status_code=422,
             detail={"code": e.code, "message": e.message},
-        )
+        ) from e
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         logger.error(f"URL-Import-Fehler für {body.url!r}: {type(e).__name__}: {e}")
-        raise HTTPException(status_code=502, detail="Import fehlgeschlagen.")
+        raise HTTPException(status_code=502, detail="Import fehlgeschlagen.") from None

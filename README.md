@@ -550,6 +550,7 @@ uv run uvicorn app.main:app --reload --port 8100    # Dev server
 uv run pytest                                        # All tests
 uv run pytest tests/test_embedding_service.py       # Single file
 uv run pytest -k "test_ocr"                         # By name
+uv run ruff check .                                  # Lint (rules in pyproject.toml, same as CI)
 uv run alembic upgrade head                         # Apply migrations
 uv run alembic revision --autogenerate -m "desc"    # Generate migration
 ```
@@ -903,7 +904,7 @@ mobile suite skips instead of failing.
 | Job | Runs | Notes |
 |-----|------|-------|
 | **Frontend** | `npm ci`, `npm run lint`, `npx vitest run`, `npm run build` | Node 24, as on Vercel. The `*.integration.test.ts` files run against the DB and are not skipped. |
-| **Backend** | `uv sync --locked --extra dev`, `pytest` with deprecation warnings as errors | Python 3.12, as in the image. `--locked` fails when `pyproject.toml` and `uv.lock` disagree. |
+| **Backend** | `uv sync --locked --extra dev`, `ruff check`, `pytest` with deprecation warnings as errors | Python 3.12, as in the image. `--locked` fails when `pyproject.toml` and `uv.lock` disagree. |
 | **E2E** | FastAPI on port 8100 plus `npx playwright test --project=chromium` | Also loads `db/seed.sql` and signs in with the seed account `admin@rezeptmeister.ch`. `NEXTAUTH_SECRET`, `INTERNAL_SECRET` and `ENCRYPTION_KEY` are generated fresh on every run. On failure, the Playwright report and the backend log are uploaded as artifacts. |
 
 Not in CI, on purpose:

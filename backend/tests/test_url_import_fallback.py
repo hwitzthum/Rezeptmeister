@@ -122,10 +122,9 @@ class TestBlockedPageFallback:
             ),
             patch(
                 "app.services.url_import_service.get_gemini_client"
-            ) as mock_client,
+            ) as mock_client,pytest.raises(UrlImportError) as exc
         ):
-            with pytest.raises(UrlImportError) as exc:
-                await fetch_and_parse(_URL, "key", "gemini-3.6-flash")
+            await fetch_and_parse(_URL, "key", "gemini-3.6-flash")
 
         assert exc.value.code == "not_found"
         mock_client.assert_not_called()
@@ -309,10 +308,9 @@ class TestDirectPath:
             patch(
                 "app.services.url_import_service.generate_structured",
                 AsyncMock(return_value=leer),
-            ),
+            ),pytest.raises(UrlImportError) as exc
         ):
-            with pytest.raises(UrlImportError) as exc:
-                await fetch_and_parse(_URL, "key", "gemini-3.6-flash")
+            await fetch_and_parse(_URL, "key", "gemini-3.6-flash")
 
         assert exc.value.code == "no_recipe"
 

@@ -2,11 +2,13 @@
 Gemeinsame Hilfsfunktionen für KI-Services.
 """
 
+import asyncio
+import contextlib
 import mimetypes
 import os
 import tempfile
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 import httpx
 from fastapi import HTTPException
@@ -60,7 +62,7 @@ async def resolved_image_path(file_path: str, upload_dir: str) -> AsyncIterator[
     Raises FileNotFoundError if the image cannot be resolved.
     """
     local_path = safe_image_path(file_path, upload_dir)
-    if os.path.exists(local_path):
+    if await asyncio.to_thread(os.path.exists, local_path):
         yield local_path
         return
 
@@ -96,16 +98,16 @@ async def resolved_image_path(file_path: str, upload_dir: str) -> AsyncIterator[
             raise FileNotFoundError(f"Image not found in Supabase Storage: {object_url}")
 
     ext = os.path.splitext(filename)[1] or ".jpg"
-    tmp = tempfile.NamedTemporaryFile(suffix=ext, delete=False)
+    tmp_name: str | None = None
     try:
-        tmp.write(resp.content)
-        tmp.close()
-        yield tmp.name
+        with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
+            tmp_name = tmp.name
+            tmp.write(resp.content)
+        yield tmp_name
     finally:
-        try:
-            os.unlink(tmp.name)
-        except OSError:
-            pass
+        if tmp_name:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_name)
 
 
 def get_gemini_client(api_key: str) -> genai.Client:
@@ -133,11 +135,19 @@ def map_gemini_error(exc: Exception, fallback: str = "KI-Dienst momentan nicht v
         if code == 429:
             return HTTPException(
                 status_code=429,
-                detail={"code": "quota", "message": "Kontingent des KI-Schlüssels erschöpft — bitte später erneut versuchen."},
+                detail={
+                    "code": "quota",
+                    "message": "Kontingent des KI-Schlüssels erschöpft — bitte später erneut versuchen.",
+                },
             )
         if code in (400, 401, 403):
             return HTTPException(
                 status_code=400,
-                detail={"code": "invalid_key", "message": "KI-Schlüssel ungültig oder ohne Berechtigung — bitte in den Einstellungen prüfen."},
+                detail={
+                    "code": "invalid_key",
+                    "message": (
+                        "KI-Schlüssel ungültig oder ohne Berechtigung — bitte in den Einstellungen prüfen."
+                    ),
+                },
             )
     return HTTPException(status_code=502, detail=fallback)

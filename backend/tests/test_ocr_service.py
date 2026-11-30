@@ -4,8 +4,9 @@ Mock-basiert – kein echter Gemini-API-Aufruf erforderlich.
 """
 
 import json
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 
 def _make_ocr_mock_client(ocr_json: dict):
@@ -61,7 +62,7 @@ class TestExtractRecipeFromImage:
         """Prompt muss Schweizer Masseinheiten erwähnen."""
         mock_client = _make_ocr_mock_client(SAMPLE_OCR_RESPONSE)
         with patch("app.services._utils.get_gemini_client", return_value=mock_client):
-            from app.services.ocr_service import extract_recipe_from_image, _OCR_PROMPT
+            from app.services.ocr_service import _OCR_PROMPT, extract_recipe_from_image
             await extract_recipe_from_image(str(minimal_jpeg), "fake-key")
 
         assert "EL" in _OCR_PROMPT
@@ -88,6 +89,7 @@ class TestExtractRecipeFromImage:
         Speichern — das Schema selbst muss sie ablehnen, damit Gemini den
         Wertebereich einhält."""
         from pydantic import ValidationError
+
         from app.services.ocr_service import OcrResult
 
         basis = {"title": "Test", "instructions": "Kochen."}
@@ -236,15 +238,15 @@ class TestBlockedModelResponses:
     @pytest.mark.asyncio
     async def test_recitation_multipage_raises_ocr_error(self, tmp_path, minimal_jpeg):
         from google.genai import types
+
         from app.services.ocr_service import OcrError, extract_recipes_from_images
 
         page_two = tmp_path / "seite-2.jpg"
         page_two.write_bytes(minimal_jpeg.read_bytes())
         client = _client_returning(_blocked_response(types.FinishReason.RECITATION))
 
-        with patch("app.services._utils.get_gemini_client", return_value=client):
-            with pytest.raises(OcrError) as excinfo:
-                await extract_recipes_from_images([str(minimal_jpeg), str(page_two)], "fake-key")
+        with patch("app.services._utils.get_gemini_client", return_value=client), pytest.raises(OcrError) as excinfo:
+            await extract_recipes_from_images([str(minimal_jpeg), str(page_two)], "fake-key")
 
         assert excinfo.value.code == "recitation"
         assert "Urheberrechtsfilter" in excinfo.value.message
@@ -254,23 +256,23 @@ class TestBlockedModelResponses:
     @pytest.mark.asyncio
     async def test_recitation_single_page_raises_ocr_error(self, minimal_jpeg):
         from google.genai import types
+
         from app.services.ocr_service import OcrError, extract_recipes_from_image
 
         client = _client_returning(_blocked_response(types.FinishReason.RECITATION))
-        with patch("app.services._utils.get_gemini_client", return_value=client):
-            with pytest.raises(OcrError) as excinfo:
-                await extract_recipes_from_image(str(minimal_jpeg), "fake-key")
+        with patch("app.services._utils.get_gemini_client", return_value=client), pytest.raises(OcrError) as excinfo:
+            await extract_recipes_from_image(str(minimal_jpeg), "fake-key")
         assert excinfo.value.code == "recitation"
 
     @pytest.mark.asyncio
     async def test_max_tokens_raises_truncated(self, minimal_jpeg):
         from google.genai import types
+
         from app.services.ocr_service import OcrError, extract_recipes_from_images
 
         client = _client_returning(_blocked_response(types.FinishReason.MAX_TOKENS))
-        with patch("app.services._utils.get_gemini_client", return_value=client):
-            with pytest.raises(OcrError) as excinfo:
-                await extract_recipes_from_images([str(minimal_jpeg)], "fake-key")
+        with patch("app.services._utils.get_gemini_client", return_value=client), pytest.raises(OcrError) as excinfo:
+            await extract_recipes_from_images([str(minimal_jpeg)], "fake-key")
         assert excinfo.value.code == "truncated"
         assert "weniger Seiten" in excinfo.value.message
 
@@ -281,9 +283,11 @@ class TestBlockedModelResponses:
         response = MagicMock()
         response.text = None
         response.candidates = []
-        with patch("app.services._utils.get_gemini_client", return_value=_client_returning(response)):
-            with pytest.raises(OcrError) as excinfo:
-                await extract_recipes_from_images([str(minimal_jpeg)], "fake-key")
+        with (
+            patch("app.services._utils.get_gemini_client", return_value=_client_returning(response)),
+            pytest.raises(OcrError) as excinfo,
+        ):
+            await extract_recipes_from_images([str(minimal_jpeg)], "fake-key")
         assert excinfo.value.code == "empty"
 
     @pytest.mark.asyncio
@@ -295,9 +299,11 @@ class TestBlockedModelResponses:
         page_two.write_bytes(minimal_jpeg.read_bytes())
         response = MagicMock()
         response.text = '{"title": "Rösti", "ingredients": "keine Liste"'
-        with patch("app.services._utils.get_gemini_client", return_value=_client_returning(response)):
-            with pytest.raises(OcrError) as excinfo:
-                await extract_recipes_from_images([str(minimal_jpeg), str(page_two)], "fake-key")
+        with (
+            patch("app.services._utils.get_gemini_client", return_value=_client_returning(response)),
+            pytest.raises(OcrError) as excinfo,
+        ):
+            await extract_recipes_from_images([str(minimal_jpeg), str(page_two)], "fake-key")
         assert excinfo.value.code == "invalid_output"
 
 

@@ -7,15 +7,16 @@ Create Date: 2026-08-30
 Spiegelt frontend/drizzle/0005_recipe_cook_logs.sql. Die Drizzle-Seite ist
 die Quelle der Wahrheit; diese Revision haelt Alembic synchron.
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
 
+from alembic import op
+
 revision: str = "0003_recipe_cook_logs"
-down_revision: Union[str, None] = "dd2c268a7fd1"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "dd2c268a7fd1"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

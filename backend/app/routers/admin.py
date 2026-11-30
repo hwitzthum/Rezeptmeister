@@ -8,8 +8,7 @@ Job-Status wird in der Datenbank persistiert (ueberlebt Neustarts).
 import asyncio
 import logging
 import uuid as uuid_mod
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -20,8 +19,8 @@ from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.dependencies import require_internal_token
 from app.models.image import Image
-from app.models.recipe import Recipe
 from app.models.job import ReEmbedJob
+from app.models.recipe import Recipe
 from app.services import _utils
 from app.services.embedding_service import embed_image, embed_text
 
@@ -52,7 +51,7 @@ class ReEmbedDetail(BaseModel):
     recipe_id: str
     title: str
     status: str  # "ok" | "error"
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class JobStatusResponse(BaseModel):
@@ -106,6 +105,9 @@ async def _run_re_embed(job_id: UUID, user_id: UUID, api_key: str) -> None:
     Bild dauerhaft ohne Embedding. Bilder zaehlen in total/completed/errors mit
     und erscheinen in den Details mit dem Titel «Bild: <Dateiname>».
     """
+    # Vor dem try angelegt, damit der Fehlerpfad bereits gesammelte Details
+    # auch bei einem fruehen Abbruch uebernehmen kann.
+    details: list[dict] = []
     try:
         # Rezepte des Benutzers laden
         async with AsyncSessionLocal() as session:
@@ -127,13 +129,12 @@ async def _run_re_embed(job_id: UUID, user_id: UUID, api_key: str) -> None:
             await _update_job(
                 job_id,
                 status="done",
-                completed_at=datetime.now(timezone.utc),
+                completed_at=datetime.now(UTC),
             )
             return
 
         # Embeddings sequenziell berechnen (Rate-Limit-Schutz)
         successful: list[tuple[UUID, list[float]]] = []
-        details: list[dict] = []
 
         for recipe in recipes:
             text = _build_embedding_text(recipe)
@@ -223,25 +224,21 @@ async def _run_re_embed(job_id: UUID, user_id: UUID, api_key: str) -> None:
         await _update_job(
             job_id,
             status="done",
-            completed_at=datetime.now(timezone.utc),
+            completed_at=datetime.now(UTC),
         )
 
     except Exception as e:
         logger.error(f"Re-Embedding-Job {job_id} fehlgeschlagen: {e}")
-        error_detail = [{
+        error_detail = details + [{
             "recipe_id": "",
             "title": "Job-Fehler",
             "status": "error",
             "error": str(e),
         }]
-        try:
-            error_detail = details + error_detail
-        except NameError:
-            pass
         await _update_job(
             job_id,
             status="error",
-            completed_at=datetime.now(timezone.utc),
+            completed_at=datetime.now(UTC),
             details=error_detail,
         )
 
@@ -251,7 +248,7 @@ async def _run_re_embed(job_id: UUID, user_id: UUID, api_key: str) -> None:
 @router.post("/re-embed-user", response_model=ReEmbedStartResponse, status_code=202)
 async def re_embed_user(
     body: ReEmbedUserRequest,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ) -> ReEmbedStartResponse:
     """
     Startet Re-Embedding fuer alle Rezepte eines bestimmten Benutzers.
@@ -283,8 +280,8 @@ async def re_embed_status(job_id: str) -> JobStatusResponse:
     """Gibt den aktuellen Fortschritt eines Re-Embedding-Jobs zurueck."""
     try:
         job_uuid = UUID(job_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Ungueltige Job-ID.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail="Ungueltige Job-ID.") from e
 
     async with AsyncSessionLocal() as session:
         result = await session.execute(
