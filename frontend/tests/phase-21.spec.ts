@@ -408,6 +408,10 @@ test.describe("Phase 21.3 – Backup", () => {
     try {
       // 1. Download ueber die Einstellungsseite
       await page.goto("/einstellungen");
+      // Vor der Hydration hat der Knopf noch keinen onClick: der Klick verpufft,
+      // der Download kommt nie (CI-Trace 2026-11-30: Klick 1,3 s nach dem
+      // Laden, dann 51 s Warten bis zum Timeout). Siehe auch unten beim Import.
+      await page.waitForLoadState("networkidle");
       const downloadPromise = page.waitForEvent("download");
       await page.getByTestId("backup-download").click();
       const download = await downloadPromise;
@@ -444,6 +448,10 @@ test.describe("Phase 21.3 – Backup", () => {
         shoppingList: [],
       };
       await page.goto("/einstellungen");
+      // Vor der Hydration setzt setInputFiles nur den DOM-Wert; der onChange-
+      // Handler haengt noch nicht, der Import-Dialog erscheint nie. Gleiches
+      // Muster wie warteAufSeitenruhe() in mobile-helpers.ts.
+      await page.waitForLoadState("networkidle");
       const tmp = path.join(__dirname, `.tmp-backup-${RUN_ID}.json`);
       fs.writeFileSync(tmp, JSON.stringify(changed));
       try {

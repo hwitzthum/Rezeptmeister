@@ -9,7 +9,6 @@ Der Gemini-Aufruf ist gemockt; Router- und Service-Pfad laufen echt durch,
 inklusive Pfadauflösung über _utils.resolved_image_path.
 """
 
-import asyncio
 import json
 import uuid
 from types import SimpleNamespace
@@ -18,36 +17,8 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from tests.conftest import TEST_INTERNAL_SECRET
+from tests.conftest import TEST_INTERNAL_SECRET, requires_db
 
-
-# ── DB-Verfügbarkeit prüfen (Skip statt Fehlschlag) ───────────────────────────
-
-def _database_available() -> bool:
-    try:
-        import asyncpg  # noqa: F401
-        from sqlalchemy import text
-
-        from app.database import engine
-
-        async def _ping() -> None:
-            try:
-                async with engine.connect() as conn:
-                    await conn.execute(text("SELECT 1"))
-            finally:
-                # Verbindungen dürfen die Event-Loop dieses Checks nicht überleben.
-                await engine.dispose()
-
-        asyncio.run(_ping())
-        return True
-    except Exception:
-        return False
-
-
-requires_db = pytest.mark.skipif(
-    not _database_available(),
-    reason="PostgreSQL nicht erreichbar — DB-Integrationstests übersprungen.",
-)
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────

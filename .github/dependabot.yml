@@ -4,8 +4,9 @@
 # 92 offene Meldungen auf (7 kritisch). Diese Datei lässt Dependabot einmal pro
 # Woche und Ökosystem einen gebündelten PR öffnen, statt einen pro Paket.
 #
-# Ein Merge nach main löst den Deploy auf Vercel und Render aus. Jeden PR vor dem
-# Merge lokal prüfen (README → "Dependency updates").
+# Ein Merge nach main löst den Deploy auf Vercel und Render aus. Jeder PR läuft
+# durch die CI (.github/workflows/ci.yml); erst bei grünem Lauf mergen
+# (README → "Dependency updates").
 version: 2
 updates:
   - package-ecosystem: npm
@@ -26,6 +27,18 @@ updates:
       minor-und-patch:
         applies-to: version-updates
         update-types: [minor, patch]
+        patterns: ["*"]
+
+  # Die Actions in .github/workflows (checkout, setup-node, setup-uv, …).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Zurich
+    groups:
+      actions:
         patterns: ["*"]
 
   - package-ecosystem: uv

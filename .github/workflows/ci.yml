@@ -1,0 +1,210 @@
+name: CI
+
+# Prueft jeden Push, auf main wie auf allen anderen Branches. Dazu gehoeren
+# auch die PR-Branches von Dependabot, deren Push-Status im PR erscheint.
+# Es gibt keine Forks, deshalb kein `pull_request`-Trigger: er wuerde
+# jeden PR doppelt laufen lassen.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Auf Feature-Branches ersetzt ein neuer Push den alten Lauf. Auf main nie
+# abbrechen: jeder Commit dort wird deployt und braucht ein Ergebnis.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # Wie Vercel (Projekteinstellung "Node.js Version: 24.x").
+  NODE_VERSION: "24"
+  # Wie das Backend-Image (python:3.12-slim).
+  PYTHON_VERSION: "3.12"
+  # Postgres-Service unten; Zugangsdaten nur fuer diese Wegwerf-Datenbank.
+  PGHOST: localhost
+  PGUSER: rezeptmeister
+  PGPASSWORD: localdev
+  PGDATABASE: rezeptmeister
+
+jobs:
+  frontend:
+    name: Frontend (Lint, Unit, Build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        # Wie docker-compose.yml.
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: rezeptmeister
+          POSTGRES_PASSWORD: localdev
+          POSTGRES_DB: rezeptmeister
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rezeptmeister"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      # Fuer die Integrationstests (*.integration.test.ts); ohne DB wuerden sie
+      # still uebersprungen.
+      DATABASE_URL: postgresql://rezeptmeister:localdev@localhost:5432/rezeptmeister
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Schema anlegen
+        working-directory: .
+        run: psql -v ON_ERROR_STOP=1 -q -f db/init.sql
+      - run: npm ci
+      - run: npm run lint
+      - name: Unit- und Integrationstests
+        run: npx vitest run
+      - name: Production-Build
+        run: npm run build
+
+  backend:
+    name: Backend (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        # Wie docker-compose.yml.
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: rezeptmeister
+          POSTGRES_PASSWORD: localdev
+          POSTGRES_DB: rezeptmeister
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rezeptmeister"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql+asyncpg://rezeptmeister:localdev@localhost:5432/rezeptmeister
+      # Ohne DB faellt der Lauf, statt die DB-Tests still zu ueberspringen
+      # (tests/conftest.py).
+      REQUIRE_DB: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Schema anlegen
+        working-directory: .
+        run: psql -v ON_ERROR_STOP=1 -q -f db/init.sql
+      # --locked: bricht ab, wenn pyproject.toml und uv.lock auseinanderlaufen,
+      # statt still neu aufzuloesen.
+      - run: uv sync --locked --extra dev
+      # Deprecation-Warnungen sind Fehler: sie kuendigen Brueche an.
+      - name: pytest
+        run: uv run pytest -q -W error::DeprecationWarning -W error::PendingDeprecationWarning
+
+  e2e:
+    name: E2E (Playwright, Desktop)
+    # Fest statt ubuntu-latest: ubuntu-latest ist seit 2026-11 Ubuntu 26.04,
+    # und Playwright 1.59 installiert dort kein Chromium ("does not support
+    # chromium on ubuntu26.04-x64"). Auf ubuntu-latest zurueck, sobald
+    # @playwright/test eine Version hat, die 26.04 unterstuetzt.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      db:
+        # Wie docker-compose.yml.
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: rezeptmeister
+          POSTGRES_PASSWORD: localdev
+          POSTGRES_DB: rezeptmeister
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rezeptmeister"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://rezeptmeister:localdev@localhost:5432/rezeptmeister
+      BACKEND_URL: http://localhost:8100
+      # Testkonto aus db/seed.sql (nur diese Wegwerf-Datenbank).
+      TEST_ADMIN_EMAIL: admin@rezeptmeister.ch
+      TEST_ADMIN_PASSWORD: Rezeptmeister1!
+      # GEMINI_TEST_KEY bleibt bewusst leer: die Live-Gemini-Tests werden
+      # uebersprungen (keine Kosten, kein Schluessel in GitHub).
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Wegwerf-Secrets pro Lauf erzeugen
+        # Laenge wie verlangt: NEXTAUTH_SECRET/INTERNAL_SECRET >= 32 Zeichen,
+        # ENCRYPTION_KEY genau 64 Hex-Zeichen.
+        run: |
+          for name in NEXTAUTH_SECRET INTERNAL_SECRET ENCRYPTION_KEY; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - name: Schema und Testdaten
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f db/init.sql
+          psql -v ON_ERROR_STOP=1 -q -f db/seed.sql
+          mkdir -p uploads/originals uploads/thumbnails
+      - name: Backend starten
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://rezeptmeister:localdev@localhost:5432/rezeptmeister
+          UPLOAD_DIR: ../uploads
+        run: |
+          uv sync --locked --no-dev
+          uv run uvicorn app.main:app --port 8100 > "$RUNNER_TEMP/backend.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -sf http://localhost:8100/health && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/backend.log"; exit 1
+      - name: Abhaengigkeiten und Browser
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Playwright (chromium)
+        working-directory: frontend
+        # html zusaetzlich zu list: der Bericht landet bei Fehlern im Artefakt.
+        run: npx playwright test --project=chromium --reporter=list,html
+      - name: Backend-Log
+        if: failure()
+        run: cat "$RUNNER_TEMP/backend.log"
+      # Auch bei gruenem Lauf hochladen: so bleiben Fehlerkontext und Retry-
+      # Traces flaky Tests erhalten. Traces fuer jeden ersten Versuch
+      # ("retain-on-failure") verdoppelten die Laufzeit und erzeugten unter
+      # der Last selbst Flakes (2026-11-30), deshalb bleibt "on-first-retry".
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          if-no-files-found: ignore
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
