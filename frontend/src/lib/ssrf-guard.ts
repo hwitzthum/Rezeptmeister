@@ -24,6 +24,9 @@ const BLOCKED_RANGES_V4: [bigint, bigint][] = [
   ["169.254.0.0", "255.255.0.0"], // link-local / AWS metadata (169.254.169.254)
   ["100.64.0.0", "255.192.0.0"], // shared address space (RFC 6598)
   ["0.0.0.0", "255.0.0.0"], // "this" network
+  ["192.0.0.0", "255.255.255.0"], // IETF protocol assignments
+  ["198.18.0.0", "255.254.0.0"], // benchmarking (RFC 2544)
+  ["224.0.0.0", "240.0.0.0"], // multicast
   ["192.0.2.0", "255.255.255.0"], // TEST-NET-1 (RFC 5737)
   ["198.51.100.0", "255.255.255.0"], // TEST-NET-2
   ["203.0.113.0", "255.255.255.0"], // TEST-NET-3
@@ -107,6 +110,9 @@ export function isPrivateIpv6(ip: string): boolean {
   // Fail closed: if a syntactically-valid IPv6 address cannot be expanded
   // by our parser, do not treat it as safe.
   if (!hextets) return true;
+
+  // Unspecified :: — connect() to it reaches local IPv6 listeners on Linux
+  if (hextets.every((h) => h === 0)) return true;
 
   // Loopback ::1
   if (hextets.slice(0, 7).every((h) => h === 0) && hextets[7] === 1)
