@@ -159,19 +159,23 @@ test.describe("Phase 6 – Embedding & OCR", () => {
       await fetch("/api/settings/api-key", { method: "DELETE" });
     });
 
-    // Prüfen dass der OCR-Endpunkt bei fehlendem API-Schlüssel 400 zurückgibt
+    // Prüfen dass der OCR-Endpunkt bei fehlendem API-Schlüssel 400 zurückgibt.
+    // Eine gültige UUID ist nötig: Zod 4 lehnt die Null-UUID mit Versionsziffer 0
+    // ab, dann käme das 400 der Eingabeprüfung statt der Schlüsselprüfung.
     const resp = await page.evaluate(async () => {
       const res = await fetch("/api/ai/ocr", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageId: "00000000-0000-0000-0000-000000000001" }),
+        body: JSON.stringify({ imageId: crypto.randomUUID() }),
       });
       return { status: res.status, body: await res.json() as Record<string, unknown> };
     });
 
-    // Erwarte 400 (kein API-Schlüssel) oder 400 (ungültige imageId)
-    expect([400, 422, 404]).toContain(resp.status);
+    // Der Schlüssel wird vor der imageId geprüft: 400 mit maschinenlesbarem
+    // code, an dem die Oberfläche den Link zu den Einstellungen festmacht.
+    expect(resp.status).toBe(400);
     expect(resp.body).toHaveProperty("error");
+    expect(resp.body.code).toBe("no_api_key");
   });
 
   test("6.5 Bild hochladen triggert Bild-Embedding ohne Fehler", async ({ page }) => {
@@ -201,6 +205,27 @@ test.describe("Phase 6 – Embedding & OCR", () => {
     await expect(page.getByText("Bild hochgeladen")).toBeVisible({ timeout: 15_000 });
 
     // Kein Fehler durch Embedding-Fire-and-Forget
+  });
+
+  test("6.5b OCR ohne API-Schlüssel verlinkt im Toast auf die Einstellungen", async ({ page }) => {
+    // Prod, 2026-11-29: Nach dem Neuverschlüsseln vom 8.11. fehlte einer Nutzerin
+    // der Schlüssel; die Meldung nannte die Einstellungen, führte aber nicht hin.
+    // Kein Stub: die echte Route antwortet ohne Schlüssel mit code no_api_key.
+    await loginAdmin(page);
+    await page.evaluate(async () => {
+      await fetch("/api/settings/api-key", { method: "DELETE" });
+    });
+
+    await page.goto("/bilder");
+    await page.getByRole("button", { name: `test-${RUN_ID}.png` }).first().click();
+    await page.getByRole("button", { name: "OCR starten" }).click();
+
+    await expect(page.getByText("Kein Gemini API-Schlüssel hinterlegt", { exact: false })).toBeVisible({
+      timeout: 10_000,
+    });
+    const link = page.getByTestId("api-key-einstellungen-link");
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", "/einstellungen");
   });
 });
 

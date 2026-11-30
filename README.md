@@ -142,6 +142,17 @@ it is cleared — an explicit choice always wins. Requires the `pg_trgm` extensi
 
 All AI features require a user-provided Gemini API key configured in `/einstellungen`.
 
+When a request fails because of the key, the AI routes return a machine-readable `code` next to the
+German `error` text. The OCR flows (`/rezepte/scannen` error banner, `/bilder` toast) then link
+straight to `/einstellungen`; the other AI dialogs show the text only:
+
+| `code` | Status | Meaning |
+|--------|--------|---------|
+| `no_api_key` | 400 | No Gemini key stored for this user |
+| `api_key_unreadable` | 500 | Stored key cannot be decrypted (e.g. after an `ENCRYPTION_KEY` change) — re-enter it |
+| `invalid_key` | 400 | Google rejected the key (from the backend's `map_gemini_error`) |
+| `quota` | 429 | Key's quota exhausted — no settings link, retry later |
+
 | Feature | Description |
 |---------|-------------|
 | OCR Import | Extract a recipe from a photo (Gemini Pro multimodal); supports multi-photo batches |
@@ -353,6 +364,9 @@ Add a new area there and it appears in the sidebar, the tab bar and the *Mehr* m
 3. **Rezept erkennen (N Seiten)** uploads each page, then sends **one** OCR request with all
    image ids in page order — up to 10 pages become **one** recipe, not one per page.
 4. The result opens in the editable preview; saving redirects to the new recipe.
+
+Without a stored Gemini key the page says so up front (banner with a link to `/einstellungen`) and
+**Rezept erkennen** stays disabled, so no photos are uploaded for a scan that cannot run.
 
 The OCR prompt asks Gemini to rewrite the description and the method **in its own words** while
 keeping every ingredient, amount, time and temperature. Printed cookbook pages are usually online
@@ -1173,6 +1187,7 @@ psql postgresql://rezeptmeister:localdev@localhost:5434/rezeptmeister -c "SELECT
 ### "AI features unavailable"
 
 - Set a Gemini API key at `/einstellungen`
+- The error's `code` tells which case it is (`no_api_key`, `api_key_unreadable`, `invalid_key`, see [AI Features](#ai-features))
 - Verify the key is valid in Google AI Studio
 - Check the `users` table has a non-null `api_key_encrypted` for your user
 

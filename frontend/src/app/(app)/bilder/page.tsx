@@ -12,6 +12,8 @@ import { formatDate, formatBytes } from "@/lib/format";
 import { type OcrResult } from "@/components/ocr/OcrPreviewPanel";
 import OcrMultiPreview from "@/components/ocr/OcrMultiPreview";
 import { normaliseImageSrc } from "@/lib/images";
+import { readAiError } from "@/lib/ai/api-key-error";
+import { toastAiError } from "@/components/ai/AiErrorMessage";
 
 type FilterMode = "alle" | "zugeordnet" | "unzugeordnet";
 type OcrState = "idle" | "running" | "done" | "error";
@@ -152,15 +154,14 @@ export default function BilderPage() {
         body: JSON.stringify({ imageId: image.id }),
       });
       if (!res.ok) {
-        const err = (await res.json()) as { error?: string };
-        throw new Error(err.error ?? "OCR fehlgeschlagen.");
+        throw await readAiError(res, "OCR fehlgeschlagen.");
       }
       const data = (await res.json()) as { recipes: OcrResult[] };
       setOcrResults(data.recipes);
       setOcrState("done");
     } catch (err) {
       setOcrState("error");
-      toast.error(err instanceof Error ? err.message : "OCR fehlgeschlagen.");
+      toastAiError(err, "OCR fehlgeschlagen.");
       setShowOcrModal(false);
     }
   }
