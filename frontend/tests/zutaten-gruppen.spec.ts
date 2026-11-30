@@ -7,7 +7,7 @@
  */
 
 import { test, expect } from "@playwright/test";
-import { loginAdmin } from "./mobile-helpers";
+import { loginAdmin, warteAufSeitenruhe } from "./mobile-helpers";
 
 const RUN_ID = Date.now().toString(36);
 const TITEL = `Pasta mit Sauce ${RUN_ID}`;
@@ -52,6 +52,7 @@ test.describe("Zutaten-Gruppen", () => {
 
   test("Editor erlaubt, einen Gruppenbezeichner einzutragen und zu speichern", async ({ page }) => {
     await page.goto(`/rezepte/${id}/bearbeiten`);
+    await warteAufSeitenruhe(page);
     await page.getByRole("button", { name: /Weiter/ }).click();
 
     // Bestehende Gruppe ist vorbelegt

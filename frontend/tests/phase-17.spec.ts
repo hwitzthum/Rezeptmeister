@@ -9,6 +9,7 @@
  */
 
 import { test, expect } from "@playwright/test";
+import { loginAdmin, warteAufSeitenruhe } from "./mobile-helpers";
 import fs from "fs";
 import path from "path";
 
@@ -34,13 +35,6 @@ const RUN_ID = Date.now().toString(36);
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-async function loginAdmin(page: import("@playwright/test").Page) {
-  await page.goto("/auth/anmelden");
-  await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
-  await page.locator("#password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL("/", { timeout: 10_000 });
-}
 
 async function createRecipeViaApi(
   page: import("@playwright/test").Page,
@@ -202,6 +196,7 @@ test.describe("Phase 17 – PWA & Offline-Zugang", () => {
 
     // Navigate to recipe and cache it
     await page.goto(`/rezepte/${recipeId}`);
+    await warteAufSeitenruhe(page);
     await page.getByTestId("offline-toggle").click();
     await expect(page.getByText("Rezept offline gespeichert")).toBeVisible({
       timeout: 10_000,
@@ -229,6 +224,7 @@ test.describe("Phase 17 – PWA & Offline-Zugang", () => {
 
     // Cache the recipe
     await page.goto(`/rezepte/${recipeId}`);
+    await warteAufSeitenruhe(page);
     await page.getByTestId("offline-toggle").click();
     await expect(page.getByText("Rezept offline gespeichert")).toBeVisible({
       timeout: 10_000,
@@ -269,6 +265,7 @@ test.describe("Phase 17 – PWA & Offline-Zugang", () => {
 
     // Cache the recipe
     await page.goto(`/rezepte/${recipeId}`);
+    await warteAufSeitenruhe(page);
     await page.getByTestId("offline-toggle").click();
     await expect(page.getByText("Rezept offline gespeichert")).toBeVisible({
       timeout: 10_000,

@@ -8,6 +8,7 @@
  */
 
 import { test, expect } from "@playwright/test";
+import { loginAdmin, warteAufSeitenruhe } from "./mobile-helpers";
 import {
   acquireLock,
   holdsLock,
@@ -78,6 +79,7 @@ test.describe("2.1 – Registrierung & Login", () => {
 
   test("Ungültige Anmeldedaten zeigen Fehlermeldung", async ({ page }) => {
     await page.goto("/auth/anmelden");
+    await warteAufSeitenruhe(page);
     await page.getByLabel(/E-Mail/).fill("falsch@example.com");
     await page.locator("#password").fill("wrongpassword");
     await page.getByRole("button", { name: "Anmelden" }).click();
@@ -117,6 +119,7 @@ test.describe("2.1 – Registrierung & Login", () => {
     const email = testEmail("ui-reg");
 
     await page.goto("/auth/registrieren");
+    await warteAufSeitenruhe(page);
     await page.getByLabel(/Name/).fill("UI Tester");
     await page.getByLabel(/E-Mail/).fill(email);
     // Fill password fields by type (there are two password inputs)
@@ -139,6 +142,7 @@ test.describe("2.1 – Registrierung & Login", () => {
     await registerUser(request, email, "TestPasswort1!");
 
     await page.goto("/auth/anmelden");
+    await warteAufSeitenruhe(page);
     await page.getByLabel(/E-Mail/).fill(email);
     await page.locator("#password").fill("TestPasswort1!");
     await page.getByRole("button", { name: "Anmelden" }).click();
@@ -154,6 +158,7 @@ test.describe("2.2 – Admin-Dashboard", () => {
     page,
   }) => {
     await page.goto("/auth/anmelden");
+    await warteAufSeitenruhe(page);
     await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
     await page.locator("#password").fill(ADMIN_PASSWORD);
     await page.getByRole("button", { name: "Anmelden" }).click();
@@ -199,6 +204,7 @@ test.describe("2.2 – Admin-Dashboard", () => {
 
     // Login as admin
     await page.goto("/auth/anmelden");
+    await warteAufSeitenruhe(page);
     await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
     await page.locator("#password").fill(ADMIN_PASSWORD);
     await page.getByRole("button", { name: "Anmelden" }).click();
@@ -245,6 +251,7 @@ test.describe("2.2 – Admin-Dashboard", () => {
 
     // Login admin
     await page.goto("/auth/anmelden");
+    await warteAufSeitenruhe(page);
     await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
     await page.locator("#password").fill(ADMIN_PASSWORD);
     await page.getByRole("button", { name: "Anmelden" }).click();
@@ -264,6 +271,7 @@ test.describe("2.2 – Admin-Dashboard", () => {
   test("Suchfilter funktioniert", async ({ page }) => {
     // Login admin
     await page.goto("/auth/anmelden");
+    await warteAufSeitenruhe(page);
     await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
     await page.locator("#password").fill(ADMIN_PASSWORD);
     await page.getByRole("button", { name: "Anmelden" }).click();
@@ -309,13 +317,6 @@ test.describe("2.3 – BYOK API-Schlüssel-Verwaltung", () => {
     }
   });
 
-  async function loginAdmin(page: import("@playwright/test").Page) {
-    await page.goto("/auth/anmelden");
-    await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
-    await page.locator("#password").fill(ADMIN_PASSWORD);
-    await page.getByRole("button", { name: "Anmelden" }).click();
-    await expect(page).toHaveURL("/", { timeout: 10_000 });
-  }
 
   test("Einstellungsseite lädt korrekt", async ({ page }) => {
     await loginAdmin(page);

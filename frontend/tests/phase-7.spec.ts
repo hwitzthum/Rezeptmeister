@@ -11,6 +11,7 @@
  */
 
 import { test, expect } from "@playwright/test";
+import { loginAdmin, warteAufSeitenruhe } from "./mobile-helpers";
 import {
   acquireLock,
   holdsLock,
@@ -46,13 +47,6 @@ const RUN_ID = Date.now().toString(36);
 
 // ── Hilfs-Login ───────────────────────────────────────────────────────────────
 
-async function loginAdmin(page: import("@playwright/test").Page) {
-  await page.goto("/auth/anmelden");
-  await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
-  await page.locator("#password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL("/", { timeout: 10_000 });
-}
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
@@ -85,6 +79,7 @@ test.describe("Phase 7 – Semantische Suche UI", () => {
   test("7.2 Auf KI-Suche umschalten ändert Platzhaltertext und zeigt Bild-Upload-Bereich", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
 
     // KI-Suche aktivieren
     await page.getByTestId("ki-suche-toggle").click();
@@ -105,6 +100,7 @@ test.describe("Phase 7 – Semantische Suche UI", () => {
   test("7.3 Zurück zu Volltext wechselt Platzhaltertext und zeigt Filter wieder", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
 
     // Auf KI-Suche umschalten
     await page.getByTestId("ki-suche-toggle").click();
@@ -124,6 +120,7 @@ test.describe("Phase 7 – Semantische Suche UI", () => {
     });
 
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("ki-suche-toggle").click();
 
     // Suchanfrage stellen
@@ -138,6 +135,7 @@ test.describe("Phase 7 – Semantische Suche UI", () => {
   test("7.5 Bild-Upload-Dialog erscheint nach Klick auf Upload-Bereich", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("ki-suche-toggle").click();
 
     // Datei-Upload auslösen (ohne echten File-Picker)
@@ -166,6 +164,7 @@ test.describe("Phase 7 – Semantische Suche UI", () => {
   test("7.6 Leerer Suchzustand zeigt Beispielanfragen in KI-Modus", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("ki-suche-toggle").click();
 
     // Hinweistext mit Beispielen erscheint (kein explizites Suchen nötig)
@@ -270,6 +269,7 @@ test.describe("Phase 7 – KI-Suche Live (mit API-Schlüssel)", () => {
   test("7.8 KI-Suche auf der Suche-Seite zeigt Ergebnisse nach Sucheingabe", async ({ page }) => {
     await loginAdmin(page);
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("ki-suche-toggle").click();
 
     await page.getByPlaceholder(/Beschreiben Sie, was Sie kochen möchten/).fill("Kartoffeln");

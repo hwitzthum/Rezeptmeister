@@ -7,6 +7,7 @@
  */
 
 import { test, expect } from "@playwright/test";
+import { loginAdmin, warteAufSeitenruhe } from "./mobile-helpers";
 import fs from "fs";
 import path from "path";
 
@@ -36,13 +37,6 @@ const RECIPE_TITLE = `Testzürcher-${RUN_ID}`;
 
 // ── Hilfs-Login ───────────────────────────────────────────────────────────────
 
-async function loginAdmin(page: import("@playwright/test").Page) {
-  await page.goto("/auth/anmelden");
-  await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
-  await page.locator("#password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL("/", { timeout: 10_000 });
-}
 
 // ── API-Hilfe: Rezept direkt per API erstellen ────────────────────────────────
 
@@ -113,6 +107,7 @@ test.describe("3.1 – Rezept erstellen", () => {
 
   test("UI: Formular Schritt 1 – Pflichtfeld-Validierung", async ({ page }) => {
     await page.goto("/rezepte/neu");
+    await warteAufSeitenruhe(page);
     // Ohne Titel auf "Weiter" klicken
     await page.getByRole("button", { name: "Weiter →" }).click();
     // Fehler soll sichtbar sein
@@ -124,6 +119,7 @@ test.describe("3.1 – Rezept erstellen", () => {
   }) => {
     const title = `UI-Rezept-${RUN_ID}`;
     await page.goto("/rezepte/neu");
+    await warteAufSeitenruhe(page);
 
     // Schritt 1: Grunddaten
     await page.getByLabel("Rezepttitel").fill(title);

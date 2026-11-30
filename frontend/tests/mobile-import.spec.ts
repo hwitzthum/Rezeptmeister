@@ -11,7 +11,14 @@
  */
 
 import type { Page, Request } from "@playwright/test";
-import { test, expect, CREDS_AVAILABLE, RUN_ID, fillCredentials } from "./mobile-helpers";
+import {
+  test,
+  expect,
+  CREDS_AVAILABLE,
+  RUN_ID,
+  fillCredentials,
+  warteAufSeitenruhe,
+} from "./mobile-helpers";
 
 test.skip(!CREDS_AVAILABLE, "TEST_ADMIN_EMAIL / TEST_ADMIN_PASSWORD fehlen in .env");
 
@@ -152,6 +159,7 @@ test.describe("C1.4 — Geteilte Adresse", () => {
     });
 
     await page.goto("/rezepte/importieren");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("url-import-input").fill(SHARED_URL);
     await page.getByTestId("url-import-submit").click();
 

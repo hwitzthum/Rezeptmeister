@@ -12,6 +12,7 @@
  */
 
 import { test, expect } from "@playwright/test";
+import { loginAdmin, warteAufSeitenruhe } from "./mobile-helpers";
 import fs from "fs";
 import path from "path";
 
@@ -49,13 +50,6 @@ let journeyRecipeId: string;
 
 // ── Hilfsfunktionen ─────────────────────────────────────────────────────────
 
-async function loginAdmin(page: import("@playwright/test").Page) {
-  await page.goto("/auth/anmelden");
-  await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
-  await page.locator("#password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL("/", { timeout: 10_000 });
-}
 
 async function loginUser(
   page: import("@playwright/test").Page,
@@ -63,6 +57,7 @@ async function loginUser(
   password: string,
 ) {
   await page.goto("/auth/anmelden");
+  await warteAufSeitenruhe(page);
   await page.getByLabel(/E-Mail/).fill(email);
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: "Anmelden" }).click();
@@ -77,6 +72,7 @@ test.describe("Phase 18 – Full Journey E2E", () => {
   // 18.1 – Registrierung
   test("18.1 Neuen Benutzer registrieren", async ({ page }) => {
     await page.goto("/auth/registrieren");
+    await warteAufSeitenruhe(page);
 
     await page.getByLabel(/Name/).fill("Journey Tester");
     await page.getByLabel(/E-Mail/).fill(JOURNEY_EMAIL);
@@ -132,6 +128,7 @@ test.describe("Phase 18 – Full Journey E2E", () => {
     await loginUser(page, JOURNEY_EMAIL, JOURNEY_PASSWORD);
 
     await page.goto("/rezepte/neu");
+    await warteAufSeitenruhe(page);
 
     // Schritt 1: Grunddaten
     await page.getByLabel("Rezepttitel").fill(JOURNEY_RECIPE_TITLE);

@@ -9,6 +9,7 @@
  */
 
 import { test, expect } from "@playwright/test";
+import { loginAdmin, warteAufSeitenruhe } from "./mobile-helpers";
 import fs from "fs";
 import path from "path";
 
@@ -38,13 +39,6 @@ const RUN_ID = Date.now().toString(36);
 
 // ── Hilfs-Login ──────────────────────────────────────────────────────────────
 
-async function loginAdmin(page: import("@playwright/test").Page) {
-  await page.goto("/auth/anmelden");
-  await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
-  await page.locator("#password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL("/", { timeout: 10_000 });
-}
 
 // ── Hilfs-Rezept erstellen (mit nummerierten Schritten und Zeitangaben) ─────
 
@@ -257,6 +251,7 @@ test.describe("13.2 Drucken & PDF-Export", () => {
     const recipeId = await createRecipeViaApi(page, "print-b");
 
     await page.goto(`/rezepte/${recipeId}`);
+    await warteAufSeitenruhe(page);
     await page.getByTestId("print-button").click();
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 5_000 });
 
@@ -276,6 +271,7 @@ test.describe("13.2 Drucken & PDF-Export", () => {
     const recipeId = await createRecipeViaApi(page, "print-c");
 
     await page.goto(`/rezepte/${recipeId}`);
+    await warteAufSeitenruhe(page);
     await page.getByTestId("print-button").click();
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 5_000 });
 
@@ -295,6 +291,7 @@ test.describe("13.2 Drucken & PDF-Export", () => {
     const recipeId = await createRecipeViaApi(page, "print-d");
 
     await page.goto(`/rezepte/${recipeId}`);
+    await warteAufSeitenruhe(page);
     await page.getByTestId("print-button").click();
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 5_000 });
 

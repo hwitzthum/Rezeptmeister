@@ -9,6 +9,7 @@
  */
 
 import { test, expect } from "@playwright/test";
+import { loginAdmin, warteAufSeitenruhe } from "./mobile-helpers";
 import fs from "fs";
 import path from "path";
 
@@ -33,13 +34,6 @@ const RUN_ID = Date.now().toString(36);
 
 // ── Hilfs-Login ──────────────────────────────────────────────────────────────
 
-async function loginAdmin(page: import("@playwright/test").Page) {
-  await page.goto("/auth/anmelden");
-  await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
-  await page.locator("#password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL("/", { timeout: 10_000 });
-}
 
 // ── Hilfs-Rezept per API erstellen (mit spezifischen Zutaten) ───────────────
 
@@ -128,6 +122,7 @@ test.describe("Phase 16 – Was kann ich kochen?", () => {
     ]);
 
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("zutaten-suche-toggle").click();
 
     const input = page.getByTestId("ingredient-input");
@@ -145,6 +140,7 @@ test.describe("Phase 16 – Was kann ich kochen?", () => {
 
   test("Zutaten-Chips werden angezeigt und entfernt", async ({ page }) => {
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("zutaten-suche-toggle").click();
 
     const input = page.getByTestId("ingredient-input");
@@ -188,6 +184,7 @@ test.describe("Phase 16 – Was kann ich kochen?", () => {
     ]);
 
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("zutaten-suche-toggle").click();
 
     const input = page.getByTestId("ingredient-input");
@@ -214,6 +211,7 @@ test.describe("Phase 16 – Was kann ich kochen?", () => {
     ]);
 
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("zutaten-suche-toggle").click();
 
     const input = page.getByTestId("ingredient-input");
@@ -241,6 +239,7 @@ test.describe("Phase 16 – Was kann ich kochen?", () => {
     ]);
 
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("zutaten-suche-toggle").click();
 
     const input = page.getByTestId("ingredient-input");
@@ -280,6 +279,7 @@ test.describe("Phase 16 – Was kann ich kochen?", () => {
 
   test("Keine Ergebnisse bei unbekannter Zutat", async ({ page }) => {
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("zutaten-suche-toggle").click();
 
     const input = page.getByTestId("ingredient-input");
@@ -300,6 +300,7 @@ test.describe("Phase 16 – Was kann ich kochen?", () => {
     ]);
 
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("zutaten-suche-toggle").click();
 
     const input = page.getByTestId("ingredient-input");
