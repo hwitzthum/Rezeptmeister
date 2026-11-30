@@ -195,10 +195,13 @@ jobs:
       - name: Backend-Log
         if: failure()
         run: cat "$RUNNER_TEMP/backend.log"
+      # Auch bei gruenem Lauf hochladen: test-results enthaelt dann die Traces
+      # flaky Tests (fehlgeschlagener erster Versuch, gruener Retry).
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: playwright-report
+          if-no-files-found: ignore
           path: |
             frontend/playwright-report
             frontend/test-results
