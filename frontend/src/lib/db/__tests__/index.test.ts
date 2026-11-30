@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Der Supabase-Pooler (Transaction-Modus) verträgt keine benannten Prepared
-// Statements: postgres.js wiederholt ein fehlgeschlagenes COMMIT still und
-// Postgres antwortet in der abgebrochenen Transaktion mit ROLLBACK — die
-// Route meldet dann Erfolg für eine Zeile, die nie geschrieben wurde.
+// Statements: Postgres antwortet in der abgebrochenen Transaktion auf das
+// COMMIT mit ROLLBACK. postgres.js 3 meldete dann still Erfolg, ab Version 4
+// schlägt jeder solche Schreibzugriff mit TRANSACTION_ROLLED_BACK fehl.
 const postgresMock = vi.fn<(url: string, options: Record<string, unknown>) => object>(() => ({}));
 vi.mock("postgres", () => ({ default: postgresMock }));
 vi.mock("drizzle-orm/postgres-js", () => ({ drizzle: vi.fn(() => ({ query: {} })) }));
