@@ -59,6 +59,12 @@ updates:
       time: "06:00"
       timezone: Europe/Zurich
     open-pull-requests-limit: 5
+    ignore:
+      # pytest-httpx (bis 0.36.2) verlangt httpx==0.28.*; mit httpx 0.29 ist
+      # das Projekt nicht auflösbar und der Dependabot-Lauf bricht ab
+      # (2026-11-30). Entfernen, sobald pytest-httpx httpx 0.29 zulässt.
+      - dependency-name: "httpx"
+        versions: ["0.29.*"]
     groups:
       sicherheit:
         applies-to: security-updates
