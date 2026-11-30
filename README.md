@@ -233,9 +233,9 @@ ingredient chips split into what you already have (green) and what you still nee
 
 - **Meal planner:** Weekly calendar, 4 time slots per day (breakfast, lunch, dinner, snack), portion sizes, drag-and-drop reorder
 - **AI week planner («KI-Wochenplan»):** plans from *your own* recipes. Pick days (default Mon–Sun) and slots (default dinner only), «davon vegetarisch», max minutes on weekdays, alternate cuisines, use leftovers, optionally allow up to 3 new dishes, plus a free-text wish. Gemini chooses recipe indices from a compact candidate list (favourites, ratings, cook history, season); a deterministic quality gate checks every rule, asks once for a fix, then fills any remaining slot itself — you never get a half plan. Preview with one reason per slot, remove what you dislike, then «Übernehmen» writes all slots in one transaction (`POST /api/meal-plans/bulk`; occupied slots are skipped unless you tick «überschreiben»).
-- **Shopping list:** Auto-merge duplicate ingredients, aisle categorization
-- **Plan → Shopping:** Generate a full shopping list from the week's plan in one click
-- **Manual entries:** Add custom items to the shopping list
+- **Shopping list:** one line per ingredient (name and unit, case- and space-insensitive) with the summed amount, grouped by aisle. Adding an ingredient that is already on your list — by hand, from a recipe or «Was kann ich kochen?» — adds the amount to it and unticks it, because you need it again. Ticking or deleting a line applies to all of its sources; a partly ticked line shows the amount still to buy.
+- **Plan → Shopping:** Generate a full shopping list from the week's plan in one click. The same ingredient in several recipes ends up on one line. Generating again for the same week replaces only what the plan added: nothing is counted twice, a recipe removed from the plan takes its amounts with it, and your own entries stay as they are. Deleting a meal-plan entry removes its share immediately.
+- **Manual entries:** Add custom items to the shopping list. Renaming an item to one that is already on the list is rejected with «… steht bereits auf der Einkaufsliste.» (409).
 
 ### Collections
 
@@ -1032,11 +1032,18 @@ setups) and the SQLAlchemy models in `backend/app/models/`, **including indexes*
 deploy. CI's `alembic check` fails when models and `db/init.sql` disagree. It compares index
 columns and expressions, but not operator classes or `WITH` parameters.
 
-`idx_shopping_list_unique_ingredient` (from `0003_unique_shopping_list_items.sql`) exists only in
-local Drizzle databases, **not in production** and therefore not in `db/init.sql` or the models.
-Several shopping-list write paths (manual add, rename, list from meal plan) still insert without
-handling a conflict and would fail with a 500 against it. The index goes to production only once
-every write path merges on conflict. `0006_align_with_production.sql` only aligns local Drizzle
+**Shopping list: one row per ingredient and source.** `idx_shopping_list_unique_item` allows one
+row per user, normalised ingredient name and unit, and source — your own entries
+(`meal_plan_entry_id` NULL) or one meal-plan entry; the list adds them up
+(`frontend/src/lib/shopping/consolidate.ts`). `meal_plan_entry_id` is `ON DELETE CASCADE`. Every
+write path takes a per-user advisory lock (`lockShoppingList` in
+`frontend/src/lib/shopping/list-write.ts`) and merges in code, so it works with and without the
+index; the index is the structural guard. `0007_shopping_list_sources.sql` replaces the older
+`idx_shopping_list_unique_ingredient` from `0003`, which never reached production: it allowed only
+one row per ingredient and made «Einkaufsliste aus Wochenplan» fail as soon as two recipes shared
+an ingredient. In production the statements of `0007` are applied after the code is deployed, in
+this order: FK to `CASCADE`, check for duplicates by the new key, then
+`CREATE UNIQUE INDEX CONCURRENTLY`. `0006_align_with_production.sql` only aligns local Drizzle
 databases; production already has that state.
 
 **`0004_smart_search.sql` is required for search to work at all.** Without `pg_trgm`, the
