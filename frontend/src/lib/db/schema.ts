@@ -104,7 +104,7 @@ export const users = pgTable(
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("idx_users_email").on(t.email),
+    index("idx_users_email").on(t.email),
     index("idx_users_status").on(t.status),
   ],
 );
@@ -197,7 +197,10 @@ export const ingredients = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
     isOptional: boolean("is_optional").notNull().default(false),
   },
-  (t) => [index("idx_ingredients_recipe_id").on(t.recipeId)],
+  (t) => [
+    index("idx_ingredients_recipe_id").on(t.recipeId),
+    index("idx_ingredients_name_lower").on(sql`lower(trim(${t.name}))`),
+  ],
 );
 
 // ── recipe_notes ──────────────────────────────────────────────────

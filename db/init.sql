@@ -119,7 +119,7 @@ CREATE TABLE recipe_notes (
 -- recipe_cook_logs (Phase 21: Kochhistorie, tagesgenau)
 -- -------------------------------------------------------
 CREATE TABLE recipe_cook_logs (
-    id         UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     recipe_id  UUID NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
     user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     cooked_on  DATE NOT NULL,
@@ -219,8 +219,7 @@ CREATE INDEX idx_images_user_id     ON images (user_id);
 CREATE INDEX idx_recipe_notes_recipe_user ON recipe_notes (recipe_id, user_id);
 CREATE INDEX idx_meal_plans_user_date ON meal_plans (user_id, date);
 CREATE UNIQUE INDEX idx_meal_plans_unique_slot ON meal_plans(user_id, date, meal_type);
-CREATE INDEX idx_shopping_list_user_checked ON shopping_list_items (user_id, is_checked);
-CREATE INDEX idx_users_email ON users (email);
+CREATE INDEX idx_shopping_list_user_checked ON shopping_list_items (user_id, is_checked);CREATE INDEX idx_users_email ON users (email);
 CREATE INDEX idx_users_status ON users (status);
 
 -- GIN-Index für Tags-Array
