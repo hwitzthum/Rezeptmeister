@@ -97,7 +97,7 @@ npx playwright show-report     # View last test report
 - Passwords: bcrypt (never plain).
 - User `status` must be `'approved'` to log in — enforce in NextAuth `authorize` callback.
 - API keys: AES-256 encrypted at rest using `ENCRYPTION_KEY` env var (32-byte hex). Decrypted only in server-side API route handlers, never returned to client (only masked placeholder shown).
-- Rate limiting: `frontend/src/lib/rate-limit.ts` on every Next.js API route — Upstash Redis sliding window (`@upstash/ratelimit`) when Upstash REST credentials are set; in-memory sliding window only outside production (in production missing credentials throw). 100 req/15 min default, stricter on `/api/ai/*` (20) and `/api/auth/*` (10).
+- Rate limiting: `frontend/src/lib/rate-limit.ts` on every Next.js API route — Upstash Redis sliding window (`@upstash/ratelimit`) when Upstash REST credentials are set; in-memory fixed window only outside production (in production missing credentials throw). 100 req/15 min default, stricter on `/api/ai/*` (20) and `/api/auth/*` (10).
 - Validate all inputs with `zod` at API route entry points.
 
 ### AI / Embeddings (FastAPI)
