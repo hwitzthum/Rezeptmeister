@@ -1,4 +1,28 @@
+import fs from "fs";
+import path from "path";
 import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * Testzugangsdaten einmal im Hauptprozess lesen und ueber `process.env` an die
+ * Worker vererben; `loadEnvVar()` in den Specs nimmt zuerst `process.env`.
+ *
+ * Die Root-.env ist ein 1Password-Mount. Lasen mehrere Worker sie gleichzeitig,
+ * bekam einer einen leeren Inhalt (gemessen 2026-11-30): phase-6 brach mit
+ * «TEST_ADMIN_EMAIL … muessen gesetzt sein» ab, und `mobile-erfassen` uebersprang
+ * auf dem Tablet-Projekt stillschweigend alle Tests (`!CREDS_AVAILABLE`).
+ * Die Worker laden diese Datei ebenfalls; der Merker verhindert, dass sie die
+ * .env dann erneut lesen.
+ */
+const TEST_ENV_VARS = ["TEST_ADMIN_EMAIL", "TEST_ADMIN_PASSWORD", "GEMINI_TEST_KEY"];
+const ROOT_ENV = path.resolve(__dirname, "../.env");
+if (!process.env.PW_TEST_ENV_LOADED && fs.existsSync(ROOT_ENV)) {
+  const content = fs.readFileSync(ROOT_ENV, "utf-8");
+  for (const name of TEST_ENV_VARS) {
+    const m = content.match(new RegExp(`^${name}=(.+)$`, "m"));
+    if (m && !process.env[name]) process.env[name] = m[1].trim();
+  }
+  process.env.PW_TEST_ENV_LOADED = "1";
+}
 
 /**
  * Die Mobile-Suite (Welle 3 / C1) laeuft auf drei Geraeteprofilen, die
