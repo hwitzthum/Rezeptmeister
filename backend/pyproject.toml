@@ -34,7 +34,7 @@ dependencies = [
     # analysis / thumbnailing of user-uploaded and URL-imported images).
     # 13.0.0 fixes all of them.
     "Pillow>=13.0.0",
-    "google-genai>=1.0.0",
+    "google-genai>=3.6.1",
     "beautifulsoup4>=4.12.3",
     # Pinned explicitly: idna is only a transitive dependency (pulled in by
     # httpx/anyio, which perform every outbound HTTPS request this service
