@@ -43,6 +43,13 @@
       "when": 1788000000000,
       "tag": "0005_recipe_cook_logs",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1788100000000,
+      "tag": "0006_align_with_production",
+      "breakpoints": true
     }
   ]
 }

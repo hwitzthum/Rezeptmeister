@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, literal_column
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -12,6 +12,17 @@ from app.database import Base
 
 class Image(Base):
     __tablename__ = "images"
+    __table_args__ = (
+        Index("idx_images_recipe_id", "recipe_id"),
+        Index("idx_images_user_id", "user_id"),
+        Index(
+            "idx_images_embedding_hnsw",
+            literal_column("(embedding::halfvec(3072))").label("embedding_halfvec"),
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding_halfvec": "halfvec_cosine_ops"},
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(

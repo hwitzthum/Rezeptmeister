@@ -110,6 +110,18 @@ jobs:
       # --locked: bricht ab, wenn pyproject.toml und uv.lock auseinanderlaufen,
       # statt still neu aufzuloesen.
       - run: uv sync --locked --extra dev
+      # Die SQLAlchemy-Modelle muessen das Schema aus db/init.sql vollstaendig
+      # abbilden, auch die Indizes. Sonst schlaegt "alembic revision
+      # --autogenerate" vor, sie zu loeschen, und Render spielt die Migration
+      # beim Deploy ein. db/init.sql enthaelt bereits alle Migrationen, daher
+      # stamp statt upgrade.
+      # app.config verlangt INTERNAL_SECRET (>= 32 Zeichen) schon beim Laden
+      # der Modelle; der Wert wird hier nicht benutzt, also ein Wegwerfwert.
+      - name: Alembic-Modelle gegen Schema pruefen
+        run: |
+          export INTERNAL_SECRET="$(openssl rand -hex 32)"
+          uv run alembic stamp head
+          uv run alembic check
       # Regeln stehen in pyproject.toml ([tool.ruff]); ruff ist in den
       # dev-Extras gepinnt, damit lokal und CI dasselbe pruefen.
       - name: Ruff
