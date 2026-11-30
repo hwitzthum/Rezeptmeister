@@ -22,6 +22,19 @@ def app():
     return fastapi_app
 
 
+def _asgi_client(app):
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+
+
+GENERATE_IMAGE_BODY = {
+    "recipe_id": "00000000-0000-0000-0000-000000000001",
+    "title": "Zürcher Geschnetzeltes",
+    "ingredients": ["Kalbfleisch", "Rahm"],
+    "user_id": "00000000-0000-0000-0000-000000000002",
+}
+GENERATE_IMAGE_HEADERS = {"X-Gemini-Api-Key": "test-key", "X-Internal-Token": TEST_INTERNAL_SECRET}
+
+
 def _client_mit_denkbild():
     part = MagicMock()
     part.inline_data.data = b"entwurf"
@@ -63,3 +76,29 @@ async def test_denkbild_wird_nicht_gespeichert_und_denkstufe_minimal(app):
     config = kwargs["config"]
     assert config.thinking_config.thinking_level.value.lower() == "minimal"
     assert config.temperature is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ohne", ["parts", "content"])
+async def test_antwort_ohne_bild_parts_wird_wiederholt_statt_500(app, ohne):
+    """
+    Blockiert Gemini das Bild (z.B. finish_reason IMAGE_SAFETY), fehlen
+    content oder parts. Früher stürzte die Route mit TypeError ab (500);
+    jetzt greift der Retry und am Ende kommt die kuratierte 502.
+    """
+    response = MagicMock()
+    response.candidates[0].finish_reason = "IMAGE_SAFETY"
+    if ohne == "parts":
+        response.candidates[0].content.parts = None
+    else:
+        response.candidates[0].content = None
+    gemini = MagicMock()
+    gemini.aio.models.generate_content = AsyncMock(return_value=response)
+
+    with patch("app.routers.ai.get_gemini_client", return_value=gemini):
+        async with _asgi_client(app) as c:
+            res = await c.post("/ai/generate-image", json=GENERATE_IMAGE_BODY, headers=GENERATE_IMAGE_HEADERS)
+
+    assert res.status_code == 502
+    assert "Kein Bild" in res.json()["detail"]
+    assert gemini.aio.models.generate_content.await_count == 3
