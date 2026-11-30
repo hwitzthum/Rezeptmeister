@@ -1,11 +1,31 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import http from "node:http";
+import dns from "node:dns/promises";
+import type { LookupAddress } from "node:dns";
 import {
+  createPinnedLookup,
   isPrivateIpv4,
   isPrivateIpv6,
   isSafeExternalUrl,
   pinnedGet,
 } from "../ssrf-guard";
+
+async function withLoopbackServer(
+  run: (port: number) => Promise<void>,
+): Promise<void> {
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "text/plain" });
+    res.end("should never be reached");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  const port = typeof address === "object" && address ? address.port : 0;
+  try {
+    await run(port);
+  } finally {
+    server.close();
+  }
+}
 
 describe("isPrivateIpv4", () => {
   it("flags RFC1918 and loopback ranges as private", () => {
@@ -100,9 +120,20 @@ describe("isSafeExternalUrl", () => {
 
 describe("pinnedGet", () => {
   it("refuses to connect to a private IP literal even though it is the literal request target", async () => {
+    // Node never calls the custom lookup for IP literals, so the literal
+    // must be rejected by pinnedGet itself — against a listening server,
+    // so a refused connection cannot make this test pass by accident.
+    await withLoopbackServer(async (port) => {
+      await expect(
+        pinnedGet(`http://127.0.0.1:${port}/`, {}, 1_000),
+      ).rejects.toThrow(/SSRF-Schutz/);
+    });
+  });
+
+  it("refuses a private IPv6 literal in brackets", async () => {
     await expect(
-      pinnedGet("http://127.0.0.1:1/unreachable", {}, 1_000),
-    ).rejects.toThrow();
+      pinnedGet("http://[::1]:1/", {}, 1_000),
+    ).rejects.toThrow(/SSRF-Schutz/);
   });
 
   it("pins DNS resolution for the real connection to a validated address (loopback test server via 'localhost')", async () => {
@@ -110,20 +141,70 @@ describe("pinnedGet", () => {
     // own lookup must reject the connection before ever reaching the
     // in-process test server, proving the guard runs at actual connect time
     // (not just against the literal string in the URL).
-    const server = http.createServer((_req, res) => {
-      res.writeHead(200, { "content-type": "text/plain" });
-      res.end("should never be reached");
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-    const port = typeof address === "object" && address ? address.port : 0;
-
-    try {
+    await withLoopbackServer(async (port) => {
       await expect(
         pinnedGet(`http://localhost:${port}/`, {}, 1_000),
-      ).rejects.toThrow();
-    } finally {
-      server.close();
-    }
+      ).rejects.toThrow(/SSRF-Schutz/);
+    });
+  });
+});
+
+describe("createPinnedLookup", () => {
+  const PUBLIC_RECORDS: LookupAddress[] = [
+    { address: "93.184.215.14", family: 4 },
+    { address: "2606:2800:21f:cb07:6820:80da:af6b:8b2c", family: 6 },
+  ];
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function mockDns(records: LookupAddress[]) {
+    return vi
+      .spyOn(dns, "lookup")
+      .mockResolvedValue(records as never);
+  }
+
+  function callLookup(options: Parameters<ReturnType<typeof createPinnedLookup>>[1]) {
+    return new Promise<{
+      err: NodeJS.ErrnoException | null;
+      address: string | LookupAddress[];
+      family?: number;
+    }>((resolve) => {
+      createPinnedLookup()("bild.example", options, (err, address, family) =>
+        resolve({ err, address, family }),
+      );
+    });
+  }
+
+  it("returns all validated addresses when Node asks with all: true (autoSelectFamily)", async () => {
+    mockDns(PUBLIC_RECORDS);
+    const { err, address } = await callLookup({ all: true, hints: 1024 });
+    expect(err).toBeNull();
+    expect(address).toEqual(PUBLIC_RECORDS);
+  });
+
+  it("returns a single address and family when Node asks without all", async () => {
+    mockDns(PUBLIC_RECORDS);
+    const { err, address, family } = await callLookup({});
+    expect(err).toBeNull();
+    expect(address).toBe("93.184.215.14");
+    expect(family).toBe(4);
+  });
+
+  it("passes the requested family and hints through to the resolver", async () => {
+    const spy = mockDns([PUBLIC_RECORDS[1]]);
+    await callLookup({ all: true, family: 6, hints: 1024 });
+    expect(spy).toHaveBeenCalledWith("bild.example", {
+      all: true,
+      family: 6,
+      hints: 1024,
+    });
+  });
+
+  it("rejects when any resolved address is private", async () => {
+    mockDns([PUBLIC_RECORDS[0], { address: "169.254.169.254", family: 4 }]);
+    const { err } = await callLookup({ all: true });
+    expect(err?.message).toMatch(/SSRF-Schutz/);
   });
 });
