@@ -6,7 +6,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { checkRateLimitDistributed, getClientIp } from "@/lib/rate-limit";
 import { recipeOwnerCondition } from "@/lib/db/helpers";
-import { getAisleCategory } from "@/lib/shopping/aisle-categories";
+import { addUserItem, lockShoppingList } from "@/lib/shopping/list-write";
 
 const batchAddSchema = z.object({
   recipeId: z.string().uuid(),
@@ -71,59 +71,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ added: 0, merged: 0, total: 0 });
   }
 
-  // Transactional upsert: each item is queried fresh inside the tx to
-  // prevent stale-snapshot duplicates under concurrent requests.
+  // Eine Transaktion unter der Sperre der Liste: addUserItem fuehrt Zutaten
+  // zusammen, die schon auf der Liste stehen, statt sie doppelt anzulegen.
+  const userId = session.user.id;
   const result = await db.transaction(async (tx) => {
+    await lockShoppingList(tx, userId);
     let txAdded = 0;
     let txMerged = 0;
 
     for (const ing of recipeIngredients) {
-      const ingNameLower = ing.name.toLowerCase().trim();
-      const ingUnit = (ing.unit ?? "").toLowerCase().trim();
-
-      const [existing] = await tx
-        .select()
-        .from(shoppingListItems)
-        .where(
-          and(
-            eq(shoppingListItems.userId, session.user.id),
-            sql`lower(trim(${shoppingListItems.ingredientName})) = ${ingNameLower}`,
-            sql`lower(trim(coalesce(${shoppingListItems.unit}, ''))) = ${ingUnit}`,
-          ),
-        )
-        .limit(1);
-
-      if (existing) {
-        const existingAmount = existing.amount
-          ? parseFloat(existing.amount)
-          : null;
-        const newAmount = ing.amount ? parseFloat(ing.amount) : null;
-
-        if (existingAmount != null && newAmount != null) {
-          await tx
-            .update(shoppingListItems)
-            .set({ amount: String(existingAmount + newAmount) })
-            .where(eq(shoppingListItems.id, existing.id));
-        } else if (existingAmount == null && newAmount != null) {
-          // Existing row had no amount yet — adopt the incoming amount instead
-          // of silently dropping it.
-          await tx
-            .update(shoppingListItems)
-            .set({ amount: String(newAmount) })
-            .where(eq(shoppingListItems.id, existing.id));
-        }
-        txMerged++;
-      } else {
-        await tx.insert(shoppingListItems).values({
-          userId: session.user.id,
-          recipeId,
-          ingredientName: ing.name,
-          amount: ing.amount ?? undefined,
-          unit: ing.unit ?? undefined,
-          aisleCategory: getAisleCategory(ing.name),
-        });
-        txAdded++;
-      }
+      const { merged } = await addUserItem(tx, userId, {
+        ingredientName: ing.name,
+        amount: ing.amount,
+        unit: ing.unit,
+        recipeId,
+      });
+      if (merged) txMerged++;
+      else txAdded++;
     }
 
     const [countRow] = await tx

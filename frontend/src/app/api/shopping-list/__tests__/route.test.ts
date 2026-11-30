@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // -- Mocks -------------------------------------------------------------
 
 const findFirstMock = vi.fn();
-const insertReturningMock = vi.fn();
+const addUserItemMock = vi.fn();
 
 vi.mock("@/auth", () => ({
   auth: vi.fn(),
@@ -15,12 +15,13 @@ vi.mock("@/lib/db", () => ({
       recipes: { findFirst: (...args: unknown[]) => findFirstMock(...args) },
       shoppingListItems: { findMany: vi.fn() },
     },
-    insert: vi.fn(() => ({
-      values: vi.fn(() => ({
-        returning: (...args: unknown[]) => insertReturningMock(...args),
-      })),
-    })),
+    transaction: vi.fn((run: (tx: unknown) => unknown) => run({})),
   },
+}));
+
+vi.mock("@/lib/shopping/list-write", () => ({
+  lockShoppingList: vi.fn().mockResolvedValue(undefined),
+  addUserItem: (...args: unknown[]) => addUserItemMock(...args),
 }));
 
 vi.mock("@/lib/rate-limit", () => ({
@@ -70,15 +71,16 @@ describe("POST /api/shopping-list — recipeId ownership", () => {
     expect(res.status).toBe(404);
     const json = await res.json();
     expect(json.error).toBe("Rezept nicht gefunden.");
-    expect(insertReturningMock).not.toHaveBeenCalled();
+    expect(addUserItemMock).not.toHaveBeenCalled();
   });
 
   it("allows adding an item tied to a recipe the caller owns", async () => {
     const ownedRecipeId = "22222222-2222-4222-8222-222222222222";
     findFirstMock.mockResolvedValue({ id: ownedRecipeId });
-    insertReturningMock.mockResolvedValue([
-      { id: "item-1", ingredientName: "Rüebli", recipeId: ownedRecipeId },
-    ]);
+    addUserItemMock.mockResolvedValue({
+      row: { id: "item-1", ingredientName: "Rüebli", recipeId: ownedRecipeId },
+      merged: false,
+    });
 
     const res = await POST(
       makeRequest({ ingredientName: "Rüebli", recipeId: ownedRecipeId }),
@@ -86,18 +88,31 @@ describe("POST /api/shopping-list — recipeId ownership", () => {
 
     expect(res.status).toBe(201);
     expect(findFirstMock).toHaveBeenCalled();
-    expect(insertReturningMock).toHaveBeenCalled();
+    expect(addUserItemMock).toHaveBeenCalled();
   });
 
   it("allows adding an item with no recipeId at all (manual entry)", async () => {
-    insertReturningMock.mockResolvedValue([
-      { id: "item-2", ingredientName: "Salz", recipeId: null },
-    ]);
+    addUserItemMock.mockResolvedValue({
+      row: { id: "item-2", ingredientName: "Salz", recipeId: null },
+      merged: false,
+    });
 
     const res = await POST(makeRequest({ ingredientName: "Salz" }));
 
     expect(res.status).toBe(201);
     expect(findFirstMock).not.toHaveBeenCalled();
-    expect(insertReturningMock).toHaveBeenCalled();
+    expect(addUserItemMock).toHaveBeenCalled();
+  });
+
+  it("answers 200 with the existing row when the item is merged", async () => {
+    addUserItemMock.mockResolvedValue({
+      row: { id: "item-3", ingredientName: "Milch", amount: "3", recipeId: null },
+      merged: true,
+    });
+
+    const res = await POST(makeRequest({ ingredientName: "Milch", amount: 1 }));
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).id).toBe("item-3");
   });
 });

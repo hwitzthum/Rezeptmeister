@@ -277,13 +277,22 @@ export const shoppingListItems = pgTable(
     aisleCategory: varchar("aisle_category", { length: 100 }),
     sortOrder: integer("sort_order").notNull().default(0),
     mealPlanEntryId: uuid("meal_plan_entry_id").references(() => mealPlans.id, {
-      onDelete: "set null",
+      onDelete: "cascade",
     }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
-  (t) => [index("idx_shopping_list_user_checked").on(t.userId, t.isChecked)],
+  (t) => [
+    index("idx_shopping_list_user_checked").on(t.userId, t.isChecked),
+    // Eine Zeile je Zutat und Quelle — siehe lib/shopping/consolidate.ts.
+    uniqueIndex("idx_shopping_list_unique_item").on(
+      t.userId,
+      sql`lower(trim(${t.ingredientName}))`,
+      sql`lower(trim(coalesce(${t.unit}, '')))`,
+      sql`coalesce(${t.mealPlanEntryId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+    ),
+  ],
 );
 
 // ── meal_plans ────────────────────────────────────────────────────

@@ -9,8 +9,12 @@ import {
   useSyncExternalStore,
 } from "react";
 import { ActionBar, Button } from "@/components/ui";
-import { SWISS_UNITS } from "@/lib/units";
+import { SWISS_UNITS, formatAmount } from "@/lib/units";
 import { getAisleCategory } from "@/lib/shopping/aisle-categories";
+import {
+  consolidateItems,
+  type ShoppingLine,
+} from "@/lib/shopping/consolidate";
 import {
   getOfflineShoppingList,
   saveShoppingListOffline,
@@ -42,6 +46,13 @@ interface Props {
   userId: string;
 }
 
+/** "550 g Mehl", "Salz", "½ l Milch" — Menge und Einheit nur, wenn vorhanden. */
+function formatLineLabel(line: ShoppingLine): string {
+  const amount = line.amount != null ? formatAmount(line.amount) : "";
+  const prefix = [amount, line.unit ?? ""].filter(Boolean).join(" ");
+  return prefix ? `${prefix} ${line.ingredientName}` : line.ingredientName;
+}
+
 // -- Component -------------------------------------------------------------
 
 export default function ShoppingListClient({ initialItems, userId }: Props) {
@@ -65,34 +76,45 @@ export default function ShoppingListClient({ initialItems, userId }: Props) {
 
   // -- Derived values ------------------------------------------------------
 
-  const uncheckedCount = items.filter((i) => !i.isChecked).length;
+  // Eine Zeile je Zutat, auch wenn sie aus mehreren Quellen stammt (eigene
+  // Eintraege, Wochenplan) — siehe lib/shopping/consolidate.ts.
+  const lines = useMemo(() => consolidateItems(items), [items]);
+  const uncheckedCount = lines.filter((l) => !l.isChecked).length;
 
-  // Group items by aisle category. Memoised so unrelated state changes (e.g.
+  // Group lines by aisle category. Memoised so unrelated state changes (e.g.
   // the add-item form fields) don't re-run the reduce + sort on every render.
   const { grouped, aisleKeys } = useMemo(() => {
-    const grouped = items.reduce<Record<string, ShoppingItem[]>>(
-      (acc, item) => {
-        const cat = item.aisleCategory ?? "Sonstiges";
+    const grouped = lines.reduce<Record<string, ShoppingLine[]>>(
+      (acc, line) => {
+        const cat = line.aisleCategory ?? "Sonstiges";
         if (!acc[cat]) acc[cat] = [];
-        acc[cat].push(item);
+        acc[cat].push(line);
         return acc;
       },
       {},
     );
     return { grouped, aisleKeys: Object.keys(grouped).sort() };
-  }, [items]);
+  }, [lines]);
 
   // -- Offline hydration & sync -------------------------------------------
 
   /** Replaces temp ids with the server ids a flush handed back. */
   const applyFlushedIds = useCallback((result: FlushResult) => {
     if (result.idMap.size === 0) return;
-    setItems((prev) =>
-      prev.map((i) => {
+    setItems((prev) => {
+      const mapped = prev.map((i) => {
         const real = result.idMap.get(i.id);
         return real ? { ...i, id: real } : i;
-      }),
-    );
+      });
+      // Hat der Server einen offline angelegten Eintrag mit einem bestehenden
+      // zusammengefuehrt, traegt er dessen id — die Zeile nur einmal fuehren.
+      const seen = new Set<string>();
+      return mapped.filter((i) => {
+        if (seen.has(i.id)) return false;
+        seen.add(i.id);
+        return true;
+      });
+    });
   }, []);
 
   /** Pulls the server list — but never over newer local changes. */
@@ -231,9 +253,20 @@ export default function ShoppingListClient({ initialItems, userId }: Props) {
           },
         });
         if (result.status === "sent" && result.data?.id) {
-          const created = result.data;
-          setItems((prev) => prev.map((i) => (i.id === tempId ? created : i)));
-          toast.success("Zutat hinzugefügt.");
+          const saved = result.data;
+          // Der Server fuehrt eine Zutat, die schon auf der Liste steht, mit
+          // ihr zusammen und gibt die bestehende Zeile zurueck.
+          const merged = itemsRef.current.some((i) => i.id === saved.id);
+          setItems((prev) =>
+            merged
+              ? prev
+                  .filter((i) => i.id !== tempId)
+                  .map((i) => (i.id === saved.id ? saved : i))
+              : prev.map((i) => (i.id === tempId ? saved : i)),
+          );
+          toast.success(
+            merged ? "Menge zur bestehenden Zutat addiert." : "Zutat hinzugefügt.",
+          );
         } else {
           toast.success("Zutat offline gespeichert.");
         }
@@ -247,21 +280,31 @@ export default function ShoppingListClient({ initialItems, userId }: Props) {
     [ingredientName, amount, unit, userId],
   );
 
+  /** Hakt alle Zeilen einer Zutat ab (oder zurueck). */
   const handleToggle = useCallback(
-    async (id: string, checked: boolean) => {
+    async (ids: string[], checked: boolean) => {
+      const idSet = new Set(ids);
       // Optimistic update — kept even when the request only got queued.
       setItems((prev) =>
-        prev.map((i) => (i.id === id ? { ...i, isChecked: checked } : i)),
+        prev.map((i) => (idSet.has(i.id) ? { ...i, isChecked: checked } : i)),
       );
-      try {
-        await sendOrQueue(userId, {
-          kind: "toggle",
-          payload: { itemId: id, isChecked: checked },
-        });
-      } catch {
+      const failed = new Set<string>();
+      for (const itemId of ids) {
+        try {
+          await sendOrQueue(userId, {
+            kind: "toggle",
+            payload: { itemId, isChecked: checked },
+          });
+        } catch {
+          failed.add(itemId);
+        }
+      }
+      if (failed.size > 0) {
         // Only a real server rejection rolls back.
         setItems((prev) =>
-          prev.map((i) => (i.id === id ? { ...i, isChecked: !checked } : i)),
+          prev.map((i) =>
+            failed.has(i.id) ? { ...i, isChecked: !checked } : i,
+          ),
         );
         toast.error("Status konnte nicht geändert werden.");
       }
@@ -269,14 +312,22 @@ export default function ShoppingListClient({ initialItems, userId }: Props) {
     [userId],
   );
 
+  /** Loescht alle Zeilen einer Zutat. */
   const handleDelete = useCallback(
-    async (id: string) => {
+    async (ids: string[]) => {
+      const idSet = new Set(ids);
       const before = itemsRef.current;
-      setItems((cur) => cur.filter((i) => i.id !== id));
-      try {
-        await sendOrQueue(userId, { kind: "delete", payload: { itemId: id } });
-      } catch {
-        setItems(before);
+      setItems((cur) => cur.filter((i) => !idSet.has(i.id)));
+      const failed = new Set<string>();
+      for (const itemId of ids) {
+        try {
+          await sendOrQueue(userId, { kind: "delete", payload: { itemId } });
+        } catch {
+          failed.add(itemId);
+        }
+      }
+      if (failed.size > 0) {
+        setItems((cur) => [...cur, ...before.filter((i) => failed.has(i.id))]);
         toast.error("Eintrag konnte nicht gelöscht werden.");
       }
     },
@@ -499,21 +550,21 @@ export default function ShoppingListClient({ initialItems, userId }: Props) {
 
             {!collapsedAisles.has(aisle) && (
               <ul className="divide-y divide-[var(--border-subtle)]">
-                {grouped[aisle].map((item) => (
+                {grouped[aisle].map((line) => (
                   <li
-                    key={item.id}
-                    data-testid={`shopping-list-item-${item.id}`}
+                    key={line.id}
+                    data-testid={`shopping-list-item-${line.id}`}
                     className="flex items-center gap-3 px-4 py-3"
                   >
                     {/* Checkbox */}
                     <button
                       type="button"
                       role="checkbox"
-                      aria-checked={item.isChecked}
-                      data-testid={`shopping-list-checkbox-${item.id}`}
-                      onClick={() => handleToggle(item.id, !item.isChecked)}
+                      aria-checked={line.isChecked}
+                      data-testid={`shopping-list-checkbox-${line.id}`}
+                      onClick={() => handleToggle(line.ids, !line.isChecked)}
                       className={`flex-shrink-0 flex items-center justify-center rounded-lg border-2 transition-colors ${
-                        item.isChecked
+                        line.isChecked
                           ? "bg-terra-500 border-terra-500 text-white"
                           : "border-warm-300 text-transparent hover:border-terra-300"
                       }`}
@@ -542,28 +593,23 @@ export default function ShoppingListClient({ initialItems, userId }: Props) {
                     {/* Name + amount */}
                     <div
                       className={`flex-1 min-w-0 ${
-                        item.isChecked
+                        line.isChecked
                           ? "line-through text-[var(--text-muted)]"
                           : "text-[var(--text-primary)]"
                       }`}
                     >
                       <span className="text-sm font-medium">
-                        {item.amount ? `${item.amount}` : ""}
-                        {item.amount && item.unit
-                          ? ` ${item.unit}`
-                          : (item.unit ?? "")}
-                        {item.amount || item.unit ? " " : ""}
-                        {item.ingredientName}
+                        {formatLineLabel(line)}
                       </span>
                     </div>
 
                     {/* Delete */}
                     <button
                       type="button"
-                      data-testid={`shopping-list-delete-${item.id}`}
-                      onClick={() => handleDelete(item.id)}
+                      data-testid={`shopping-list-delete-${line.id}`}
+                      onClick={() => handleDelete(line.ids)}
                       className="flex-shrink-0 w-8 h-8 pointer-coarse:min-tap flex items-center justify-center rounded-lg text-warm-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
-                      aria-label={`${item.ingredientName} löschen`}
+                      aria-label={`${line.ingredientName} löschen`}
                     >
                       <svg
                         className="w-4 h-4"

@@ -50,6 +50,13 @@
       "when": 1788100000000,
       "tag": "0006_align_with_production",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1788200000000,
+      "tag": "0007_shopping_list_sources",
+      "breakpoints": true
     }
   ]
 }

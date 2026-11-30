@@ -5,8 +5,8 @@ import { shoppingListItems } from "@/lib/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { checkRateLimitDistributed, getClientIp } from "@/lib/rate-limit";
-import { getAisleCategory } from "@/lib/shopping/aisle-categories";
 import { recipeOwnerCondition } from "@/lib/db/helpers";
+import { addUserItem, lockShoppingList } from "@/lib/shopping/list-write";
 
 const addItemSchema = z.object({
   ingredientName: z.string().min(1).max(255),
@@ -83,20 +83,22 @@ export async function POST(request: Request) {
     }
   }
 
+  const userId = session.user.id;
   try {
-    const [item] = await db
-      .insert(shoppingListItems)
-      .values({
-        userId: session.user.id,
+    // Steht die Zutat schon auf der Liste, wird sie zusammengefuehrt (200);
+    // sonst neu angelegt (201). Die Antwort ist in beiden Faellen die Zeile.
+    const { row, merged } = await db.transaction(async (tx) => {
+      await lockShoppingList(tx, userId);
+      return addUserItem(tx, userId, {
         ingredientName,
-        amount: amount != null ? String(amount) : undefined,
-        unit: unit ?? undefined,
-        recipeId: recipeId ?? undefined,
-        aisleCategory: aisleCategory ?? getAisleCategory(ingredientName),
-      })
-      .returning();
+        amount,
+        unit,
+        recipeId,
+        aisleCategory,
+      });
+    });
 
-    return NextResponse.json(item, { status: 201 });
+    return NextResponse.json(row, { status: merged ? 200 : 201 });
   } catch (err) {
     console.error("Fehler beim Erstellen des Einkaufslisten-Eintrags:", err);
     return NextResponse.json({ error: "Interner Serverfehler." }, { status: 500 });

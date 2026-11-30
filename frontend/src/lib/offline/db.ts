@@ -28,6 +28,8 @@ export interface ShoppingItem {
   isChecked: boolean;
   aisleCategory: string | null;
   recipeId: string | null;
+  /** Gesetzt, wenn die Zeile aus "Einkaufsliste aus Wochenplan" stammt. */
+  mealPlanEntryId?: string | null;
   sortOrder: number;
   createdAt: string;
 }
