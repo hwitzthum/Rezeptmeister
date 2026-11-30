@@ -162,7 +162,7 @@ CREATE TABLE meal_plans (
 -- Jetzt meal_plan_entry_id FK in shopping_list_items setzen
 ALTER TABLE shopping_list_items
     ADD CONSTRAINT shopping_list_items_meal_plan_entry_id_fkey
-    FOREIGN KEY (meal_plan_entry_id) REFERENCES meal_plans(id) ON DELETE SET NULL;
+    FOREIGN KEY (meal_plan_entry_id) REFERENCES meal_plans(id) ON DELETE CASCADE;
 
 -- -------------------------------------------------------
 -- collections
@@ -219,7 +219,10 @@ CREATE INDEX idx_images_user_id     ON images (user_id);
 CREATE INDEX idx_recipe_notes_recipe_user ON recipe_notes (recipe_id, user_id);
 CREATE INDEX idx_meal_plans_user_date ON meal_plans (user_id, date);
 CREATE UNIQUE INDEX idx_meal_plans_unique_slot ON meal_plans(user_id, date, meal_type);
-CREATE INDEX idx_shopping_list_user_checked ON shopping_list_items (user_id, is_checked);CREATE INDEX idx_users_email ON users (email);
+CREATE INDEX idx_shopping_list_user_checked ON shopping_list_items (user_id, is_checked);
+-- Eine Zeile je Zutat (Name/Einheit normalisiert) und Quelle: eigene Eintraege
+-- (meal_plan_entry_id NULL) oder ein Wochenplan-Eintrag. Die Liste zeigt die Summe.
+CREATE UNIQUE INDEX idx_shopping_list_unique_item ON shopping_list_items (user_id, lower(trim(ingredient_name)), lower(trim(coalesce(unit, ''))), coalesce(meal_plan_entry_id, '00000000-0000-0000-0000-000000000000'::uuid));CREATE INDEX idx_users_email ON users (email);
 CREATE INDEX idx_users_status ON users (status);
 
 -- GIN-Index für Tags-Array
