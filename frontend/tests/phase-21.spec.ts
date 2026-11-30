@@ -444,6 +444,11 @@ test.describe("Phase 21.3 – Backup", () => {
         shoppingList: [],
       };
       await page.goto("/einstellungen");
+      // Vor der Hydration setzt setInputFiles nur den DOM-Wert; der onChange-
+      // Handler haengt noch nicht, der Import-Dialog erscheint nie. Auf dem
+      // CI-Runner (langsamere Hydration) trat das regelmaessig auf. Gleiches
+      // Muster wie warteAufSeitenruhe() in mobile-helpers.ts.
+      await page.waitForLoadState("networkidle");
       const tmp = path.join(__dirname, `.tmp-backup-${RUN_ID}.json`);
       fs.writeFileSync(tmp, JSON.stringify(changed));
       try {
