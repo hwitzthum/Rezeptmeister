@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useClientValue } from "@/lib/hooks/useClientValue";
 import { useRouter } from "next/navigation";
 import { Modal, Button } from "@/components/ui";
 import OcrPreviewPanel, {
@@ -36,19 +37,15 @@ export default function UrlImportDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [canPaste, setCanPaste] = useState(false);
+  // Feature-Detection erst im Browser — beim Rendern auf dem Server gibt es
+  // kein `navigator`, ein Unterschied dort führte zu einem Hydration-Mismatch.
+  const canPaste = useClientValue(
+    () => typeof navigator.clipboard?.readText === "function",
+    false,
+  );
   const [importedData, setImportedData] = useState<OcrResult | null>(null);
   const [importedImageId, setImportedImageId] = useState<string | null>(null);
   const autoStartedRef = useRef(false);
-
-  // Feature-Detection erst nach dem Mounten — beim Rendern auf dem Server gibt es
-  // kein `navigator`, ein Unterschied dort führte zu einem Hydration-Mismatch.
-  useEffect(() => {
-    setCanPaste(
-      typeof navigator !== "undefined" &&
-        typeof navigator.clipboard?.readText === "function",
-    );
-  }, []);
 
   const handleImport = useCallback(
     async (overrideUrl?: string) => {
@@ -105,14 +102,21 @@ export default function UrlImportDialog({
     handleImportRef.current = handleImport;
   }, [handleImport]);
 
-  // Vorbefüllte URL übernehmen (Share-Target, Kurzbefehl) und den Import auf
-  // Wunsch gleich anstossen — genau einmal pro Öffnen.
+  // Vorbefüllte URL übernehmen (Share-Target, Kurzbefehl) — beim Öffnen und
+  // wenn sich die Vorgabe ändert; angepasst während des Renderns.
+  const prefillKey = isOpen ? initialUrl : null;
+  const [prevPrefillKey, setPrevPrefillKey] = useState(prefillKey);
+  if (prefillKey !== prevPrefillKey) {
+    setPrevPrefillKey(prefillKey);
+    if (prefillKey) setUrl(prefillKey);
+  }
+
+  // Den Import auf Wunsch gleich anstossen — genau einmal pro Öffnen.
   useEffect(() => {
     if (!isOpen) {
       autoStartedRef.current = false;
       return;
     }
-    if (initialUrl) setUrl(initialUrl);
     if (!autoStart || autoStartedRef.current) return;
     const candidate = initialUrl.trim();
     if (!candidate || !isValidUrl(candidate)) return;

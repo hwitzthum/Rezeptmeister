@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { RE_EMBED_POLL_INTERVAL_MS } from "@/lib/re-embed-poll";
 
 type UserStatus = "pending" | "approved" | "rejected";
@@ -118,8 +118,13 @@ export default function AdminDashboard({
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Laden ist abgeleitet: die Liste gilt als geladen, sobald die Antwort zur
+  // aktuellen Abfrage da ist. reloadToken erzwingt ein Neuladen nach Aenderungen.
+  const [reloadToken, setReloadToken] = useState(0);
+  const queryKey = `${statusFilter}|${page}|${debouncedSearch}|${reloadToken}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const loading = loadedKey !== queryKey;
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     message: string;
@@ -136,42 +141,47 @@ export default function AdminDashboard({
     onConfirm: () => void;
   } | null>(null);
 
-  // Debounce search
+  // Debounce search; ein neuer Suchbegriff beginnt wieder auf Seite 1.
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search), 350);
+    const t = setTimeout(() => {
+      setDebouncedSearch(search);
+      setPage(1);
+    }, 350);
     return () => clearTimeout(t);
   }, [search]);
 
-  const fetchUsers = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({
-        status: statusFilter,
-        page: String(page),
-        limit: "20",
-        sort: "created_desc",
+  useEffect(() => {
+    let ignore = false;
+    const params = new URLSearchParams({
+      status: statusFilter,
+      page: String(page),
+      limit: "20",
+      sort: "created_desc",
+    });
+    if (debouncedSearch) params.set("q", debouncedSearch);
+
+    fetch(`/api/admin/users?${params}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Fehler beim Laden der Benutzer.");
+        return (await res.json()) as UsersResponse;
+      })
+      .then((json) => {
+        if (ignore) return;
+        setData(json);
+        setError(null);
+      })
+      .catch((err: unknown) => {
+        if (ignore) return;
+        setError(err instanceof Error ? err.message : "Unbekannter Fehler.");
+      })
+      .finally(() => {
+        if (!ignore) setLoadedKey(queryKey);
       });
-      if (debouncedSearch) params.set("q", debouncedSearch);
-
-      const res = await fetch(`/api/admin/users?${params}`);
-      if (!res.ok) throw new Error("Fehler beim Laden der Benutzer.");
-      setData(await res.json());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unbekannter Fehler.");
-    } finally {
-      setLoading(false);
-    }
-  }, [statusFilter, page, debouncedSearch]);
-
-  useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
-
-  // Reset to page 1 on filter/search change
-  useEffect(() => {
-    setPage(1);
-  }, [statusFilter, debouncedSearch]);
+    // Veraltete Antworten (schneller Filterwechsel) verwerfen.
+    return () => {
+      ignore = true;
+    };
+  }, [statusFilter, page, debouncedSearch, queryKey]);
 
   function showToast(message: string, type: "success" | "error") {
     setToast({ message, type });
@@ -195,7 +205,7 @@ export default function AdminDashboard({
         return;
       }
       showToast(json.message, "success");
-      await fetchUsers();
+      setReloadToken((t) => t + 1);
     } catch {
       showToast("Netzwerkfehler.", "error");
     } finally {
@@ -213,7 +223,7 @@ export default function AdminDashboard({
         return;
       }
       showToast(json.message, "success");
-      await fetchUsers();
+      setReloadToken((t) => t + 1);
     } catch {
       showToast("Netzwerkfehler.", "error");
     } finally {
@@ -635,7 +645,10 @@ export default function AdminDashboard({
           {(["all", "pending", "approved", "rejected"] as const).map((s) => (
             <button
               key={s}
-              onClick={() => setStatusFilter(s)}
+              onClick={() => {
+                setStatusFilter(s);
+                setPage(1);
+              }}
               className={`px-3 py-2 pointer-coarse:min-tap text-xs font-medium transition-colors ${
                 statusFilter === s
                   ? "bg-terra-500 text-white"

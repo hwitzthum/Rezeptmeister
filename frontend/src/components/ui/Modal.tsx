@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
+import { useClientValue } from "@/lib/hooks/useClientValue";
 
 interface ModalProps {
   open: boolean;
@@ -56,20 +57,18 @@ export function Modal({
   className = "",
 }: ModalProps) {
   const dialogRef = React.useRef<HTMLDivElement>(null);
-  const [mounted, setMounted] = React.useState(false);
+  // Hydration guard: das Portal braucht `document`.
+  const mounted = useClientValue(() => true, false);
   const [visible, setVisible] = React.useState(false);
 
-  // Hydration guard
-  React.useEffect(() => setMounted(true), []);
-
-  // Animate in/out
+  // Animate in/out. Beim Oeffnen sofort sichtbar, angepasst waehrend des
+  // Renderns statt in einem Effekt; beim Schliessen bleibt das Panel 200 ms
+  // fuer die Ausblendung stehen.
+  if (open && !visible) setVisible(true);
   React.useEffect(() => {
-    if (open) {
-      setVisible(true);
-    } else {
-      const t = setTimeout(() => setVisible(false), 200);
-      return () => clearTimeout(t);
-    }
+    if (open) return;
+    const t = setTimeout(() => setVisible(false), 200);
+    return () => clearTimeout(t);
   }, [open]);
 
   // Lock body scroll (counter-based to handle stacked modals)
@@ -103,9 +102,8 @@ export function Modal({
   // Feld zurueck auf den Schliessen-Knopf. Auf dem iPhone fiel dadurch nach dem
   // ersten Buchstaben die Tastatur zu und die Eingabe war verloren.
   //
-  // `visible` gehoert in die Abhaengigkeiten: beim Oeffnen rendert die
-  // Komponente zuerst `null` (siehe unten), das Panel und damit `dialogRef`
-  // entstehen erst im Durchlauf danach.
+  // `visible` gehoert in die Abhaengigkeiten: das Panel und damit `dialogRef`
+  // existieren nur, solange `visible` gilt (siehe unten).
   React.useEffect(() => {
     if (!open || !visible) return;
     dialogRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();

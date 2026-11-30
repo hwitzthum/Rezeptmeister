@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Modal } from "@/components/ui";
 import { Button } from "@/components/ui";
@@ -26,10 +26,13 @@ export default function PrintOptionsModal({
   const [servings, setServings] = useState(initialServings);
   const [generatingPdf, setGeneratingPdf] = useState(false);
 
-  // Sync servings when modal opens with new value
-  useEffect(() => {
-    if (open) setServings(initialServings);
-  }, [open, initialServings]);
+  // Sync servings when modal opens with new value (angepasst waehrend des Renderns)
+  const syncKey = open ? initialServings : null;
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
+    if (syncKey !== null) setServings(syncKey);
+  }
 
   const handlePrint = useCallback(() => {
     // Kurze Verzögerung um sicherzustellen, dass PrintableRecipe gerendert ist

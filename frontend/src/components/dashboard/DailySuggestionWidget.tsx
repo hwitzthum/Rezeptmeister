@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useMemo, useState } from "react";
+import { useClientValue } from "@/lib/hooks/useClientValue";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 
@@ -30,21 +31,32 @@ function todayCacheKey(userId: string): string {
   return `${CACHE_KEY_PREFIX}${userId}-${zurichDate}`;
 }
 
+function readCachedSuggestion(userId: string): string | null {
+  try {
+    return localStorage.getItem(todayCacheKey(userId));
+  } catch {
+    return null;
+  }
+}
+
 export default function DailySuggestionWidget({ hasApiKey, userId }: Props) {
-  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  // Vorschlag von heute aus dem Cache (nur im Browser; der Server rendert ohne).
+  const cachedRaw = useClientValue(
+    () => (hasApiKey ? readCachedSuggestion(userId) : null),
+    null,
+  );
+  const cached = useMemo(() => {
+    if (!cachedRaw) return null;
+    try {
+      return JSON.parse(cachedRaw) as Suggestion;
+    } catch {
+      return null;
+    }
+  }, [cachedRaw]);
+  const [fresh, setFresh] = useState<Suggestion | null>(null);
+  const suggestion = fresh ?? cached;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Load from cache on mount
-  useEffect(() => {
-    if (!hasApiKey) return;
-    try {
-      const cached = localStorage.getItem(todayCacheKey(userId));
-      if (cached) setSuggestion(JSON.parse(cached));
-    } catch {
-      // ignore
-    }
-  }, [hasApiKey, userId]);
 
   async function loadSuggestion() {
     setLoading(true);
@@ -67,7 +79,7 @@ export default function DailySuggestionWidget({ hasApiKey, userId }: Props) {
       const data = await res.json();
       const first = data.suggestions?.[0] ?? data[0];
       if (first) {
-        setSuggestion(first);
+        setFresh(first);
         try {
           localStorage.setItem(todayCacheKey(userId), JSON.stringify(first));
         } catch {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { addDays, format, parseISO } from "date-fns";
 import { de } from "date-fns/locale";
 import Link from "next/link";
@@ -67,13 +67,16 @@ export default function PlanWeekDialog({
   const [result, setResult] = useState<PlanResponse | null>(null);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
 
-  useEffect(() => {
+  // Bei jedem Oeffnen von vorn beginnen; angepasst waehrend des Renderns.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) {
       setResult(null);
       setError(null);
       setRemoved(new Set());
     }
-  }, [open]);
+  }
 
   const monday = useMemo(() => parseISO(weekStart), [weekStart]);
   const slotCount = days.length * mealTypes.length;

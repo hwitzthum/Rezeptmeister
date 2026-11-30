@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -118,6 +119,23 @@ const DIFFICULTY_LABELS: Record<string, string> = {
 
 const PAGE_LIMIT = 20;
 
+interface RecipePage {
+  recipes: Recipe[];
+  total: number;
+  hasMore: boolean;
+  facets?: Facets;
+}
+
+/** Eine Seite der Volltextsuche; reine Abfrage ohne State. */
+async function fetchRecipePage(
+  params: URLSearchParams,
+  signal?: AbortSignal,
+): Promise<RecipePage> {
+  const res = await fetch(`/api/recipes?${params.toString()}`, { signal });
+  if (!res.ok) throw new Error("Fehler beim Laden der Rezepte.");
+  return (await res.json()) as RecipePage;
+}
+
 const ZEITAUFWAND_OPTIONS = [
   { value: "15", label: "Bis 15 Min." },
   { value: "30", label: "Bis 30 Min." },
@@ -170,7 +188,8 @@ export default function SuchePage() {
   const [items, setItems] = useState<Recipe[]>([]);
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(false);
+  // Schluessel der zuletzt geladenen Abfrage; "laedt" ist daraus abgeleitet.
+  const [volltextLoadedKey, setVolltextLoadedKey] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [facets, setFacets] = useState<Facets | null>(null);
 
@@ -189,9 +208,11 @@ export default function SuchePage() {
     [],
   );
   const [zutatenTotal, setZutatenTotal] = useState(0);
-  const [zutatenLoading, setZutatenLoading] = useState(false);
-  const [zutatenSearched, setZutatenSearched] = useState(false);
-  const zutatenAbortRef = useRef<AbortController | null>(null);
+  const [zutatenLoadedKey, setZutatenLoadedKey] = useState<string | null>(null);
+  const zutatenKey = JSON.stringify(selectedIngredients);
+  const zutatenSearched = selectedIngredients.length > 0;
+  const zutatenLoading =
+    searchMode === "zutaten" && zutatenSearched && zutatenLoadedKey !== zutatenKey;
 
   // ── Debounced text inputs ─────────────────────────────────────────────────
   const debouncedQ = useDebounce(q, 250);
@@ -247,62 +268,73 @@ export default function SuchePage() {
   ]);
 
   // ── Volltext fetch ────────────────────────────────────────────────────────
-  const fetchResults = useCallback(
-    async (page: number, append: boolean) => {
-      if (append) setLoadingMore(true);
-      else setLoading(true);
+  // Abfrage ohne Seite; ihr Wechsel loest das Neuladen aus.
+  const volltextQuery = useMemo(() => {
+    const params = new URLSearchParams();
+    if (debouncedQ) params.set("q", debouncedQ);
+    if (kategorie) params.set("kategorie", kategorie);
+    if (kueche) params.set("kueche", kueche);
+    if (tag) params.set("tag", tag);
+    if (schwierigkeit) params.set("schwierigkeit", schwierigkeit);
+    if (debouncedErnaehrungsform)
+      params.set("ernaehrungsform", debouncedErnaehrungsform);
+    if (zeitaufwand) params.set("zeitaufwand", zeitaufwand);
+    if (debouncedZutaten) params.set("zutaten", debouncedZutaten);
+    params.set("sortierung", sortierung);
+    return params.toString();
+  }, [
+    debouncedQ,
+    kategorie,
+    kueche,
+    tag,
+    schwierigkeit,
+    debouncedErnaehrungsform,
+    zeitaufwand,
+    debouncedZutaten,
+    sortierung,
+  ]);
+  const loading =
+    searchMode === "volltext" && volltextLoadedKey !== volltextQuery;
 
-      try {
-        const params = new URLSearchParams();
-        if (debouncedQ) params.set("q", debouncedQ);
-        if (kategorie) params.set("kategorie", kategorie);
-        if (kueche) params.set("kueche", kueche);
-        if (tag) params.set("tag", tag);
-        if (schwierigkeit) params.set("schwierigkeit", schwierigkeit);
-        if (debouncedErnaehrungsform)
-          params.set("ernaehrungsform", debouncedErnaehrungsform);
-        if (zeitaufwand) params.set("zeitaufwand", zeitaufwand);
-        if (debouncedZutaten) params.set("zutaten", debouncedZutaten);
-        params.set("sortierung", sortierung);
-        params.set("seite", String(page));
-        params.set("includeFacets", append ? "false" : "true");
-
-        const res = await fetch(`/api/recipes?${params.toString()}`);
-        if (!res.ok) throw new Error("Fehler beim Laden der Rezepte.");
-        const data = await res.json();
-
-        setItems((prev) =>
-          append ? [...prev, ...data.recipes] : data.recipes,
-        );
+  // Re-fetch on filter change (Volltext only); veraltete Antworten verwerfen.
+  useEffect(() => {
+    if (searchMode !== "volltext") return;
+    const controller = new AbortController();
+    const params = new URLSearchParams(volltextQuery);
+    params.set("seite", "1");
+    params.set("includeFacets", "true");
+    fetchRecipePage(params, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setItems(data.recipes);
         setTotal(data.total);
         setHasMore(data.hasMore);
         if (data.facets) setFacets(data.facets);
-      } catch {
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
         toast.error("Rezepte konnten nicht geladen werden.");
-      } finally {
-        setLoading(false);
-        setLoadingMore(false);
-      }
-    },
-    [
-      debouncedQ,
-      kategorie,
-      kueche,
-      tag,
-      schwierigkeit,
-      debouncedErnaehrungsform,
-      zeitaufwand,
-      debouncedZutaten,
-      sortierung,
-    ],
-  );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setVolltextLoadedKey(volltextQuery);
+      });
+    return () => controller.abort();
+  }, [searchMode, volltextQuery]);
 
-  // Re-fetch on filter change (Volltext only)
-  useEffect(() => {
-    if (searchMode === "volltext") {
-      fetchResults(1, false);
-    }
-  }, [fetchResults, searchMode]);
+  function loadMoreResults() {
+    setLoadingMore(true);
+    const params = new URLSearchParams(volltextQuery);
+    params.set("seite", String(Math.ceil(items.length / PAGE_LIMIT) + 1));
+    params.set("includeFacets", "false");
+    fetchRecipePage(params)
+      .then((data) => {
+        setItems((prev) => [...prev, ...data.recipes]);
+        setTotal(data.total);
+        setHasMore(data.hasMore);
+      })
+      .catch(() => toast.error("Rezepte konnten nicht geladen werden."))
+      .finally(() => setLoadingMore(false));
+  }
 
   // ── KI fetch ──────────────────────────────────────────────────────────────
   const fetchKiResults = useCallback(
@@ -370,55 +402,37 @@ export default function SuchePage() {
   );
 
   // ── Zutaten fetch ─────────────────────────────────────────────────────────
-  const fetchZutatenResults = useCallback(async (ings: string[]) => {
-    // Abort any in-flight request before starting a new one
-    zutatenAbortRef.current?.abort();
-
-    if (ings.length === 0) {
-      setZutatenResults([]);
-      setZutatenTotal(0);
-      setZutatenSearched(false);
-      return;
-    }
-
+  // Neu suchen, wenn sich die Zutaten aendern; die Abbruch-Funktion verwirft
+  // eine noch laufende, inzwischen veraltete Anfrage.
+  useEffect(() => {
+    if (searchMode !== "zutaten" || selectedIngredients.length === 0) return;
     const controller = new AbortController();
-    zutatenAbortRef.current = controller;
-
-    setZutatenLoading(true);
-    setZutatenSearched(true);
-    try {
-      const res = await fetch("/api/recipes/ingredient-match", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ingredients: ings, limit: 20, offset: 0 }),
-        signal: controller.signal,
-      });
-      if (!res.ok) throw new Error("Fehler beim Suchen.");
-      const data = await res.json();
-      // Only apply results if this request was not superseded
-      if (!controller.signal.aborted) {
+    fetch("/api/recipes/ingredient-match", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ingredients: selectedIngredients, limit: 20, offset: 0 }),
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Fehler beim Suchen.");
+        return (await res.json()) as { recipes: ZutatenMatchResult[]; total: number };
+      })
+      .then((data) => {
+        if (controller.signal.aborted) return;
         setZutatenResults(data.recipes);
         setZutatenTotal(data.total);
-      }
-    } catch (err) {
-      // Silently ignore aborted requests — a newer one is already in flight
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      setZutatenResults([]);
-      setZutatenTotal(0);
-      toast.error("Zutaten-Suche fehlgeschlagen.");
-    } finally {
-      if (!controller.signal.aborted) {
-        setZutatenLoading(false);
-      }
-    }
-  }, []);
-
-  // Re-fetch when ingredients change
-  useEffect(() => {
-    if (searchMode === "zutaten") {
-      void fetchZutatenResults(selectedIngredients);
-    }
-  }, [selectedIngredients, searchMode, fetchZutatenResults]);
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setZutatenResults([]);
+        setZutatenTotal(0);
+        toast.error("Zutaten-Suche fehlgeschlagen.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setZutatenLoadedKey(zutatenKey);
+      });
+    return () => controller.abort();
+  }, [searchMode, selectedIngredients, zutatenKey]);
 
   // ── Active filter chips (Volltext) ────────────────────────────────────────
   const activeFilters: { label: string; clear: () => void }[] = [];
@@ -848,8 +862,8 @@ export default function SuchePage() {
             <ZutatenSection
               selectedIngredients={selectedIngredients}
               onIngredientsChange={setSelectedIngredients}
-              results={zutatenResults}
-              total={zutatenTotal}
+              results={zutatenSearched ? zutatenResults : []}
+              total={zutatenSearched ? zutatenTotal : 0}
               loading={zutatenLoading}
               searched={zutatenSearched}
             />
@@ -894,12 +908,7 @@ export default function SuchePage() {
                 <div className="mt-6 text-center">
                   <button
                     type="button"
-                    onClick={() =>
-                      fetchResults(
-                        Math.ceil(items.length / PAGE_LIMIT) + 1,
-                        true,
-                      )
-                    }
+                    onClick={loadMoreResults}
                     disabled={loadingMore}
                     className="px-6 py-2.5 pointer-coarse:min-tap rounded-xl text-sm font-medium border border-[var(--border-base)] text-[var(--text-secondary)] hover:border-terra-400 hover:text-terra-600 disabled:opacity-50 transition-colors"
                   >

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import toast from "react-hot-toast";
@@ -21,6 +21,24 @@ type OcrState = "idle" | "running" | "done" | "error";
 interface RecipeSummary {
   id: string;
   title: string;
+}
+
+interface ImagePage {
+  images: UploadedImage[];
+  hasMore: boolean;
+}
+
+/** Laedt eine Seite der Galerie; reine Abfrage ohne State. */
+async function fetchImagePage(
+  pageNum: number,
+  currentFilter: FilterMode,
+): Promise<ImagePage> {
+  const params = new URLSearchParams({ seite: String(pageNum), limit: "20" });
+  if (currentFilter === "unzugeordnet") params.set("unzugeordnet", "true");
+  if (currentFilter === "zugeordnet") params.set("unzugeordnet", "false");
+  const res = await fetch(`/api/images?${params.toString()}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as ImagePage;
 }
 
 export default function BilderPage() {
@@ -55,45 +73,51 @@ export default function BilderPage() {
       .catch(() => {});
   }, [selectedImage, recipes.length]);
 
-  const loadImages = useCallback(
-    async (pageNum: number, currentFilter: FilterMode, append: boolean) => {
-      setLoading(true);
-      try {
-        const params = new URLSearchParams({
-          seite: String(pageNum),
-          limit: "20",
-        });
-        if (currentFilter === "unzugeordnet")
-          params.set("unzugeordnet", "true");
-        if (currentFilter === "zugeordnet") params.set("unzugeordnet", "false");
+  // Nur die Antwort der juengsten Anfrage zaehlt; schnelle Filterwechsel
+  // liessen sonst eine aeltere Liste die neuere ueberschreiben.
+  const latestRequest = useRef(0);
 
-        const res = await fetch(`/api/images?${params.toString()}`);
-        if (!res.ok) throw new Error();
-        const data = (await res.json()) as {
-          images: UploadedImage[];
-          hasMore: boolean;
-        };
-
+  /** Uebernimmt eine Seite in den State, sofern sie zur juengsten Anfrage gehoert. */
+  const applyImagePage = useCallback(
+    (request: Promise<ImagePage>, requestId: number, append: boolean) => {
+      request
+      .then((data) => {
+        if (requestId !== latestRequest.current) return;
         setImages((prev) => (append ? [...prev, ...data.images] : data.images));
         setHasMore(data.hasMore);
-      } catch {
-        toast.error("Bilder konnten nicht geladen werden.");
-      } finally {
-        setLoading(false);
-      }
+      })
+      .catch(() => {
+        if (requestId === latestRequest.current) {
+          toast.error("Bilder konnten nicht geladen werden.");
+        }
+      })
+      .finally(() => {
+        if (requestId === latestRequest.current) setLoading(false);
+      });
     },
     [],
   );
 
+  // Den Ladezustand setzen die Ausloeser (Filter-Tab, "Mehr laden"), damit
+  // dieser Effekt keinen State synchron setzt.
   useEffect(() => {
+    const requestId = ++latestRequest.current;
+    applyImagePage(fetchImagePage(1, filter), requestId, false);
+  }, [filter, applyImagePage]);
+
+  function changeFilter(next: FilterMode) {
+    if (next === filter) return;
+    setFilter(next);
     setPage(1);
-    void loadImages(1, filter, false);
-  }, [filter, loadImages]);
+    setLoading(true);
+  }
 
   function loadMore() {
     const next = page + 1;
     setPage(next);
-    void loadImages(next, filter, true);
+    setLoading(true);
+    const requestId = ++latestRequest.current;
+    applyImagePage(fetchImagePage(next, filter), requestId, true);
   }
 
   function handleUploadComplete(image: UploadedImage) {
@@ -199,7 +223,7 @@ export default function BilderPage() {
           {(["alle", "zugeordnet", "unzugeordnet"] as FilterMode[]).map((f) => (
             <button
               key={f}
-              onClick={() => setFilter(f)}
+              onClick={() => changeFilter(f)}
               className={[
                 "px-3 py-1.5 rounded-lg text-sm font-medium transition-colors pointer-coarse:min-tap",
                 filter === f

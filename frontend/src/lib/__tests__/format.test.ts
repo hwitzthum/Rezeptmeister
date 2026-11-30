@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { relativeDate, zurichDateISO } from "../format";
+import { isoDateDaysAgo, relativeDate, zurichDateISO } from "../format";
 
 describe("relativeDate", () => {
   const now = new Date(2026, 7, 30, 15, 0, 0); // 30.08.2026 15:00 lokal
@@ -33,5 +33,19 @@ describe("zurichDateISO", () => {
 
   it("hat das Format YYYY-MM-DD", () => {
     expect(zurichDateISO()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe("isoDateDaysAgo", () => {
+  it("zieht ganze Tage ab und liefert YYYY-MM-DD", () => {
+    expect(isoDateDaysAgo(60, new Date("2026-11-30T10:00:00Z"))).toBe("2026-10-01");
+  });
+
+  it("rechnet in UTC, auch kurz nach Mitternacht Schweizer Zeit", () => {
+    expect(isoDateDaysAgo(1, new Date("2026-03-01T23:30:00Z"))).toBe("2026-02-28");
+  });
+
+  it("0 Tage ergibt das heutige UTC-Datum", () => {
+    expect(isoDateDaysAgo(0, new Date("2026-01-15T00:00:00Z"))).toBe("2026-01-15");
   });
 });

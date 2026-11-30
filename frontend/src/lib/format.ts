@@ -54,6 +54,14 @@ export function zurichDateISO(now: Date = new Date()): string {
     .slice(0, 10);
 }
 
+/**
+ * Datum vor `days` Tagen als YYYY-MM-DD (UTC). Als Funktion statt
+ * `Date.now()` im Render, das React als unrein meldet (react-hooks/purity).
+ */
+export function isoDateDaysAgo(days: number, now: Date = new Date()): string {
+  return new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
+}
+
 /** Formats a duration in minutes as "X Min." or "X Std. Y Min." */
 export function formatTime(minutes: number): string {
   if (minutes < 60) return `${minutes} Min.`;
