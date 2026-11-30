@@ -1,0 +1,19 @@
+# Lokale Dateien gehoeren nicht ins Image (`COPY . .` im Dockerfile).
+#
+# .env: in Dev ein 1Password-Mount. Im Image wurde daraus eine Pipe ohne
+# Schreiber, und pydantic-settings blieb beim Lesen fuer immer haengen:
+# `alembic upgrade head` startete nie, der Container wurde nie healthy
+# (gemessen 2026-11-30). Als normale Datei laegen die Secrets im Image.
+# Die Konfiguration kommt per Umgebungsvariablen (docker-compose, Render).
+.env
+.env.*
+
+# Lokale venv (macOS-Interpreter): im Container unbrauchbar, `uv run` baute
+# sie bei jedem Start neu. Das Image legt seine eigene per `uv sync` an.
+.venv/
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+test-results/

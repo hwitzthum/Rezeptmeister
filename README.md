@@ -43,7 +43,7 @@ All 21 implementation phases are complete with Playwright E2E, Vitest unit, and 
 |------|----------------|
 | Docker & Docker Compose | Docker 24+ |
 | Node.js & npm | Node 20+ |
-| Python & uv | Python 3.11+ (backend dev only) |
+| Python & uv | Python 3.12+ (backend dev only; production image is `python:3.12-slim`) |
 
 ### Setup (60 seconds)
 
@@ -1138,6 +1138,28 @@ git push origin main
 3. **CORS:** Local backend allows `localhost:3001`. Production restricts to `https://rezeptmeister.vercel.app` via `CORS_ORIGINS_RAW`.
 
 4. **Debug mode:** Local backend has `DEBUG=true` (enables `/docs`). Production has `DEBUG=false`.
+
+### Dependency updates
+
+`.github/dependabot.yml` makes Dependabot open grouped pull requests every Monday (06:00 Europe/Zurich), separately for `frontend/` (npm) and `backend/` (uv):
+
+- **`sicherheit`**: all security fixes in one PR. This needs *Dependabot security updates* switched on (GitHub → Settings → Advanced Security).
+- **`minor-und-patch`**: non-breaking version updates in one PR. Major updates arrive one PR each, because they may need code changes.
+
+There is no CI. A Dependabot PR is not tested until you test it, and merging it deploys to production. Before merging:
+
+```bash
+gh pr checkout <nr>
+cd frontend && npm ci && npm run lint && npx vitest run && npm run build && npx playwright test
+cd ../backend && uv sync --extra dev && uv run pytest
+docker compose build backend && docker compose up -d backend   # container must turn healthy
+```
+
+Rules for doing it by hand:
+
+- **Vulnerable transitive packages** (npm or uv): update only the lockfile (`npm update <pkg>`, `uv lock --upgrade-package <pkg>`). Do not add them to `package.json` or `pyproject.toml`.
+- **Vulnerable direct dependencies**: raise the lower bound in the manifest, so a fresh lock can never resolve back to a vulnerable release. In `pyproject.toml`, add a comment naming the advisory, as for `Pillow`.
+- **Check both**: `npm audit` must report 0 vulnerabilities, and `gh api -X GET repos/hwitzthum/Rezeptmeister/dependabot/alerts -f state=open` must be empty once the merge reaches `main`.
 
 ### Production Deployment Checklist
 

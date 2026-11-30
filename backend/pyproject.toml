@@ -1,7 +1,10 @@
 [project]
 name = "rezeptmeister-backend"
 version = "0.1.0"
-requires-python = ">=3.11"
+# Laufzeit ist python:3.12-slim (Dockerfile). Mit ">=3.11" spaltete uv die
+# Aufloesung fuer 3.11.0-3.11.4 ab und hielt dort soupsieve 2.10 fest, das
+# mehrere ReDoS-/Rekursions-Advisories hat (behoben erst in 3.0.2/4.0.0).
+requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115.0",
     # Pinned explicitly (fastapi itself does not set a floor tight enough to
@@ -19,14 +22,18 @@ dependencies = [
     "alembic>=1.14.0",
     "pgvector>=0.3.5",
     "pydantic>=2.9.0",
-    "pydantic-settings>=2.6.0",
+    # >=2.14.2: GHSA-4xgf-cpjx-pc3j (NestedSecretsSettingsSource followed
+    # symlinks outside secrets_dir in 2.12.0-2.14.1).
+    "pydantic-settings>=2.14.2",
     "httpx>=0.27.2",
-    # Pinned explicitly above the natural floor: Pillow <12.3.0 has multiple
-    # native heap-corruption / out-of-bounds-write CVEs (PYSEC-2026-2253..2257,
-    # 3451..3496) reachable via PilImage.open() on attacker-controlled bytes in
-    # app/routers/ai.py (image analysis / thumbnailing of user-uploaded and
-    # URL-imported images). 12.3.0 fixes all of them.
-    "Pillow>=12.3.0",
+    # Pinned explicitly above the natural floor: Pillow <13.0.0 has multiple
+    # native heap-corruption / out-of-bounds-write advisories (JPEG and FlashPix
+    # decoding, TIFF writing, stale storage in multi-frame loaders; earlier
+    # PYSEC-2026-2253..2257, 3451..3496 were fixed in 12.3.0) reachable via
+    # PilImage.open() on attacker-controlled bytes in app/routers/ai.py (image
+    # analysis / thumbnailing of user-uploaded and URL-imported images).
+    # 13.0.0 fixes all of them.
+    "Pillow>=13.0.0",
     "google-genai>=1.0.0",
     "beautifulsoup4>=4.12.3",
     # Pinned explicitly: idna is only a transitive dependency (pulled in by
@@ -46,7 +53,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.3.0",
+    # >=9.0.3: CVE-2025-71176 (unsafe tmpdir handling).
+    "pytest>=9.0.3",
     "pytest-asyncio>=0.24.0",
     "pytest-httpx>=0.32.0",
     "httpx>=0.27.2",
@@ -61,4 +69,8 @@ packages = ["app"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# Explizit statt implizit: pytest-asyncio warnt sonst (PytestDeprecationWarning),
+# kuenftige Versionen aendern den Standard. "function" ist das bisherige Verhalten
+# fuer die Fixtures dieses Projekts (keine Fixture teilt einen Event-Loop).
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
