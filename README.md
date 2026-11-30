@@ -3,8 +3,8 @@
 **AI-powered recipe management for the Swiss market.**  
 *Bring Your Own Key (BYOK) — your API keys, your data, your privacy.*
 
-[![Next.js 16](https://img.shields.io/badge/Next.js-16.4.2-black?logo=nextdotjs)](https://nextjs.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009485?logo=fastapi)](https://fastapi.tiangolo.com)
+[![Next.js 16](https://img.shields.io/badge/Next.js-16.4.6-black?logo=nextdotjs)](https://nextjs.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.165+-009485?logo=fastapi)](https://fastapi.tiangolo.com)
 [![PostgreSQL + pgvector](https://img.shields.io/badge/PostgreSQL-16%2Bpgvector-4169E1?logo=postgresql)](https://www.postgresql.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -42,7 +42,7 @@ All 21 implementation phases are complete with Playwright E2E, Vitest unit, and 
 | Tool | Minimum Version |
 |------|----------------|
 | Docker & Docker Compose | Docker 24+ |
-| Node.js & npm | Node 20+ |
+| Node.js & npm | Node 22.12+ (CI and Vercel run Node 24; Vitest 5 needs `^22.12 \|\| ^24 \|\| >=26`) |
 | Python & uv | Python 3.12+ (backend dev only; production image is `python:3.12-slim`) |
 
 ### Setup (60 seconds)
@@ -482,25 +482,25 @@ containers, so nothing wraps into a ragged trailing button on a narrow screen:
 
 | Layer | Technology | Version |
 |-------|------------|--------|
-| **Frontend framework** | Next.js App Router (TypeScript) | 16.4.2 |
-| **UI runtime** | React | 19.2.4 |
+| **Frontend framework** | Next.js App Router (TypeScript) | 16.4.6 |
+| **UI runtime** | React | 19.3.1 |
 | **Styling** | Tailwind CSS | v4 |
-| **Icons** | Lucide React | 1.7.0 |
-| **ORM (frontend)** | Drizzle ORM + drizzle-kit | 0.45.2 / 0.31.10 |
+| **Icons** | Lucide React | 1.82.0 |
+| **ORM (frontend)** | Drizzle ORM + drizzle-kit | 0.45.4 / 0.31.11 |
 | **Auth** | NextAuth.js v5 (JWT, Credential) | 5.0.0-beta.32 |
-| **DB driver** | postgres (native) | 3.4.8 |
+| **DB driver** | postgres (native) | 4.2.0 |
 | **Drag-and-drop** | @dnd-kit | 6.3.1 |
-| **PDF export** | @react-pdf/renderer | 4.3.3 |
+| **PDF export** | @react-pdf/renderer | 4.9.2 |
 | **Image processing** | sharp | 0.35.4 |
-| **Offline storage** | idb (IndexedDB) | 8.0.3 |
-| **Date utilities** | date-fns (Europe/Zurich) | 4.1.0 |
-| **Backend framework** | FastAPI (async Python) | 0.115+ |
+| **Offline storage** | idb (IndexedDB) | 8.0.4 |
+| **Date utilities** | date-fns (Europe/Zurich) | 4.4.0 |
+| **Backend framework** | FastAPI (async Python) | 0.165+ |
 | **Python runtime** | uv | latest |
-| **ORM (backend)** | SQLAlchemy 2 + Alembic (asyncpg) | 2.0.36+ |
+| **ORM (backend)** | SQLAlchemy 2.1 + Alembic (asyncpg) | 2.1.9+ / 1.20.1+ |
 | **Database** | PostgreSQL 16 + pgvector | pg16 |
 | **AI models** | Google Gemini (Embedding 2, Flash, Pro) | latest |
-| **E2E tests** | Playwright | 1.59.1 |
-| **Unit tests** | Vitest (frontend), Pytest (backend) | 4.1.2 / 8.3.0+ |
+| **E2E tests** | Playwright | 1.65.1 |
+| **Unit tests** | Vitest (frontend), Pytest (backend) | 5.1.2 / 9.0.3+ |
 
 ---
 
@@ -757,8 +757,9 @@ Frontend shows only the last 4 characters (`sk-...abc1`). The plaintext key neve
 
 Two layers, both configured in `frontend/src/lib/rate-limit.ts`:
 
-- **In-memory sliding window** on every API route — **100 requests / 15 min per IP** by default, stricter on `/api/auth/*` (**10 / 15 min**, brute-force protection) and `/api/ai/*` (Gemini quota protection). Sufficient for single-instance / self-hosted deployments. Responses expose `RateLimit-Remaining` / `RateLimit-Reset` headers.
-- **Distributed (Redis-backed)** limiting on every API route via [Upstash](https://upstash.com) (`@upstash/ratelimit`). On Vercel's serverless platform the in-memory store is per-instance and bypassable by spreading requests across cold-start containers; the Redis limiter enforces the limit **across all instances**. It runs *before* the in-memory check, returns `429` with `Retry-After: 900`, and falls back to in-memory when Upstash is not configured — outside production only; in production missing Upstash credentials throw (fail closed).
+- **Distributed (Redis-backed)** limiting on every API route via [Upstash](https://upstash.com) (`@upstash/ratelimit`, sliding window) — **100 requests / 15 min per IP** by default, stricter on `/api/auth/*` (**10 / 15 min**, brute-force protection) and `/api/ai/*` (Gemini quota protection). On Vercel's serverless platform an in-memory store would be per-instance and bypassable by spreading requests across cold-start containers; the Redis limiter enforces the limit **across all instances**.
+- **In-memory fixed window** as the fallback when Upstash is not configured — outside production only (local development, CI); in production missing Upstash credentials throw (fail closed). Same limits; sufficient for single-instance / self-hosted deployments.
+- A blocked request gets `429` with `Retry-After` set to the seconds until the window frees up again (computed per request). Successful responses carry no rate-limit headers.
 
 > **Production requires Upstash credentials** (see [Environment Variables (Production)](#environment-variables-production)). Without them, rate limiting silently degrades to the per-instance in-memory limiter on serverless. The limiter reads `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`, falling back to the `UPSTASH_REDIS_KV_REST_API_URL` / `UPSTASH_REDIS_KV_REST_API_TOKEN` names that the Vercel Upstash Marketplace integration provisions.
 
@@ -1237,7 +1238,7 @@ psql postgresql://rezeptmeister:localdev@localhost:5434/rezeptmeister -c "SELECT
 
 ### "E2E tests time out"
 
-- Dev server must be running: `npm run dev` (port 3001)
+- Playwright starts its own dev server on port 3002 (`webServer` in `playwright.config.ts`, with `DISABLE_RATE_LIMIT=true` and `NEXTAUTH_URL=http://localhost:3002`); a running `npm run dev` on 3001 is not used. A server already listening on 3002 is reused (`reuseExistingServer`) — if it was started without those two variables, stop it and let Playwright start its own
 - Docker services must be running: `docker compose up -d`
 - Increase timeout in `playwright.config.ts`: `timeout: 30_000`
 
@@ -1263,7 +1264,7 @@ The Service Worker serves the previous build until it activates. Close every tab
 
 ### "Rate limiting blocks requests in development"
 
-Check and adjust limits in `frontend/src/lib/rate-limit.ts`. Headers `RateLimit-Remaining` and `RateLimit-Reset` in the response tell you the current state.
+Check and adjust limits in `frontend/src/lib/rate-limit.ts`. A blocked request answers `429` with `Retry-After` (seconds until the window frees up); successful responses carry no rate-limit headers. `DISABLE_RATE_LIMIT=true` switches the limiter off for local runs; in production it throws at startup.
 
 ### Access FastAPI Swagger Docs
 
