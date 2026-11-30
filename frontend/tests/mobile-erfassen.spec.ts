@@ -11,15 +11,22 @@
  * die Erkennungsqualitaet. Die gehoert in die manuelle Abnahme D.5.
  */
 
-import type { Page, Request } from "@playwright/test";
+import type { APIRequestContext, Browser, Page, Request, TestInfo } from "@playwright/test";
 import {
   test,
   expect,
   CREDS_AVAILABLE,
   RUN_ID,
+  STORAGE_STATE,
   isPhoneLayout,
   warteAufSeitenruhe,
 } from "./mobile-helpers";
+import {
+  acquireLock,
+  holdsLock,
+  releaseLock,
+  GEMINI_KEY_LOCK,
+} from "./helpers/shared-lock";
 
 test.skip(!CREDS_AVAILABLE, "TEST_ADMIN_EMAIL / TEST_ADMIN_PASSWORD fehlen in .env");
 
@@ -49,6 +56,45 @@ function ocrStub(title: string) {
       },
     ],
   };
+}
+
+/**
+ * Platzhalter-Schluessel: «Rezept erkennen» ist ohne gespeicherten Schluessel
+ * gesperrt. Gemini sieht ihn nie, `/api/ai/ocr` ist in diesen Tests abgefangen.
+ */
+const DUMMY_KEY = "AIza-playwright-mobile-dummy";
+
+/**
+ * Speichert (`apiKey`) oder loescht (`null`) den Schluessel des Testkontos.
+ * Ueber den Request-Kontext (teilt die Cookies der Sitzung) statt `fetch` in
+ * einer Seite: In WebKit brach `fetch` mit «Load failed» ab, wenn die Seite
+ * waehrenddessen noch navigierte.
+ */
+async function setzeSchluessel(request: APIRequestContext, apiKey: string | null) {
+  const res =
+    apiKey === null
+      ? await request.delete("/api/settings/api-key")
+      : await request.put("/api/settings/api-key", {
+          data: { apiKey, provider: "gemini" },
+        });
+  expect(res.status()).toBe(200);
+}
+
+/** Wie `setzeSchluessel`, fuer Hooks ohne eigene Seite. */
+async function setzeSchluesselImHook(
+  browser: Browser,
+  testInfo: TestInfo,
+  apiKey: string | null,
+) {
+  const context = await browser.newContext({
+    storageState: STORAGE_STATE,
+    baseURL: testInfo.project.use.baseURL ?? "http://localhost:3002",
+  });
+  try {
+    await setzeSchluessel(context.request, apiKey);
+  } finally {
+    await context.close();
+  }
 }
 
 /** Faengt `/api/ai/ocr` ab und protokolliert jeden Aufruf. */
@@ -103,6 +149,22 @@ test.describe("C1.3 — Das [+]-Sheet", () => {
 });
 
 test.describe("C1.3 — Mehrseitiger Scan", () => {
+  // Der Schluessel haengt am gemeinsamen Testkonto; andere Dateien loeschen ihn
+  // oder brauchen einen echten. Siehe tests/helpers/shared-lock.ts.
+  test.beforeAll(async ({ browser }, testInfo) => {
+    await acquireLock(GEMINI_KEY_LOCK);
+    await setzeSchluesselImHook(browser, testInfo, DUMMY_KEY);
+  });
+  // Aufraeumen und Freigabe in einem Hook, sonst kaeme die Freigabe zuerst.
+  test.afterAll(async ({ browser }, testInfo) => {
+    try {
+      if (!holdsLock(GEMINI_KEY_LOCK)) return;
+      await setzeSchluesselImHook(browser, testInfo, null);
+    } finally {
+      releaseLock(GEMINI_KEY_LOCK);
+    }
+  });
+
   test("zwei Seiten ergeben genau einen OCR-Aufruf mit zwei imageIds", async ({ page }) => {
     const title = `Scan-${RUN_ID}`;
     const calls = await stubOcr(page, title);
@@ -191,5 +253,62 @@ test.describe("C1.3 — Mehrseitiger Scan", () => {
     // Zurueck im Sammelmodus: die Seiten bleiben erhalten, ein neuer Versuch ist moeglich.
     await expect(page.getByTestId("scan-seite")).toHaveCount(2);
     await expect(page.getByTestId("scan-start-ocr")).toBeEnabled();
+  });
+
+  test("ein Schluesselfehler im Fehlerbanner verlinkt auf die Einstellungen", async ({ page }) => {
+    const meldung =
+      "KI-Schlüssel ungültig oder ohne Berechtigung — bitte in den Einstellungen prüfen.";
+    await page.route("**/api/ai/ocr", (route) =>
+      route.fulfill({
+        status: 400,
+        contentType: "application/json",
+        body: JSON.stringify({ error: meldung, code: "invalid_key" }),
+      }),
+    );
+
+    await page.goto("/rezepte/scannen");
+    await expect(page.getByTestId("scan-galerie-button")).toBeVisible();
+    await warteAufSeitenruhe(page);
+
+    await page.getByTestId("scan-galerie-input").setInputFiles([
+      { name: "seite-1.png", mimeType: "image/png", buffer: PNG_1PX },
+    ]);
+    await expect(page.getByTestId("scan-seite")).toHaveCount(1);
+    await page.getByTestId("scan-start-ocr").tap();
+
+    const banner = page.getByTestId("scan-fehler");
+    await expect(banner).toContainText(meldung, { timeout: 60_000 });
+    const link = banner.getByTestId("api-key-einstellungen-link");
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", "/einstellungen");
+  });
+
+  test("ohne Schluessel: Hinweis mit Link, Erkennen gesperrt, kein Upload", async ({ page }) => {
+    // Prod, 2026-11-29: Ohne gespeicherten Schluessel lud die Seite erst alle
+    // Fotos hoch und scheiterte dann. Jetzt sagt sie es vorher.
+    await setzeSchluessel(page.request, null);
+    try {
+      const uploads: Request[] = [];
+      page.on("request", (req) => {
+        if (req.url().includes("/api/images/upload")) uploads.push(req);
+      });
+
+      await page.goto("/rezepte/scannen");
+      const hinweis = page.getByTestId("scan-kein-schluessel");
+      await expect(hinweis).toBeVisible();
+      await expect(
+        hinweis.getByRole("link", { name: /in den Einstellungen hinterlegen/ }),
+      ).toHaveAttribute("href", "/einstellungen");
+      await warteAufSeitenruhe(page);
+
+      await page.getByTestId("scan-galerie-input").setInputFiles([
+        { name: "seite-1.png", mimeType: "image/png", buffer: PNG_1PX },
+      ]);
+      await expect(page.getByTestId("scan-seite")).toHaveCount(1);
+      await expect(page.getByTestId("scan-start-ocr")).toBeDisabled();
+      expect(uploads).toHaveLength(0);
+    } finally {
+      await setzeSchluessel(page.request, DUMMY_KEY);
+    }
   });
 });

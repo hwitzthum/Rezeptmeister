@@ -131,18 +131,26 @@ export async function proxyAiRequest(
     // kuratierte Meldung für die Nutzerin (z. B. Kontingent erschöpft,
     // Schlüssel ungültig — siehe map_gemini_error). Nur diese Form wird
     // durchgereicht; Strings und Arrays bleiben hinter der generischen Meldung.
+    // Der `code` (z. B. "invalid_key") wird mitgegeben, damit die Oberfläche
+    // auf die Einstellungen verweisen kann.
     let curated: string | null = null;
+    let code: string | undefined;
     try {
       const payload = (await backendRes.json()) as { detail?: unknown };
       const d = payload.detail;
       if (d && typeof d === "object" && !Array.isArray(d) && typeof (d as { message?: unknown }).message === "string") {
         curated = (d as { message: string }).message;
+        const c = (d as { code?: unknown }).code;
+        if (typeof c === "string") code = c;
       }
     } catch {
       /* kein JSON-Body */
     }
     const detail = curated ?? safeMessages[backendRes.status] ?? fallbackError;
-    return NextResponse.json({ error: detail }, { status: backendRes.status });
+    return NextResponse.json(
+      code ? { error: detail, code } : { error: detail },
+      { status: backendRes.status },
+    );
   }
 
   const result: unknown = await backendRes.json();

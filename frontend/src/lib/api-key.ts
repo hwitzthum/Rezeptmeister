@@ -10,7 +10,9 @@ export type GeminiKeyResult =
 
 /**
  * Lädt den Gemini API-Schlüssel des Benutzers aus der DB und entschlüsselt ihn.
- * Gibt bei Fehler eine fertige NextResponse zurück (400 oder 500).
+ * Gibt bei Fehler eine fertige NextResponse zurück (400 oder 500). Der `code`
+ * im Body lässt die Oberfläche erkennen, dass die Nutzerin den Schlüssel in den
+ * Einstellungen beheben kann (siehe `lib/ai/api-key-error.ts`).
  */
 export async function resolveGeminiKey(
   userId: string,
@@ -27,6 +29,7 @@ export async function resolveGeminiKey(
         {
           error:
             "Kein Gemini API-Schlüssel hinterlegt. Bitte in den Einstellungen einen Gemini API-Schlüssel eingeben.",
+          code: "no_api_key",
         },
         { status: 400 },
       ),
@@ -40,7 +43,11 @@ export async function resolveGeminiKey(
     return {
       ok: false,
       response: NextResponse.json(
-        { error: "API-Schlüssel konnte nicht entschlüsselt werden." },
+        {
+          error:
+            "Der gespeicherte API-Schlüssel kann nicht mehr gelesen werden. Bitte in den Einstellungen neu eintragen.",
+          code: "api_key_unreadable",
+        },
         { status: 500 },
       ),
     };

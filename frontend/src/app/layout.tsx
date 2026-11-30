@@ -68,6 +68,7 @@ export default function RootLayout({
     <html
       lang="de-CH"
       className={`${playfair.variable} ${dmSans.variable} h-full`}
+      data-scroll-behavior="smooth"
       suppressHydrationWarning
     >
       <body className="min-h-full antialiased">
