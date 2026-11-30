@@ -42,7 +42,7 @@ All 21 implementation phases are complete with Playwright E2E, Vitest unit, and 
 | Tool | Minimum Version |
 |------|----------------|
 | Docker & Docker Compose | Docker 24+ |
-| Node.js & npm | Node 22.12+ (CI and Vercel run Node 24; Vitest 5 needs `^22.12 \|\| ^24 \|\| >=26`) |
+| Node.js & npm | Node 22.13+ (CI and Vercel run Node 24; ESLint 10 needs `^20.19 \|\| ^22.13 \|\| >=24`, Vitest 5 `^22.12 \|\| ^24 \|\| >=26`) |
 | Python & uv | Python 3.12+ (backend dev only; production image is `python:3.12-slim`) |
 
 ### Setup (60 seconds)

@@ -22,6 +22,11 @@ updates:
       # nicht der neuesten Node-Version.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # typescript-eslint (ueber eslint-config-next) unterstuetzt TypeScript nur
+      # bis <6.1; mit TS 7 bricht "npm run lint" ab ("typescript-eslint does not
+      # support TS 7.0", PR #94). Entfernen, sobald typescript-eslint TS 7 zulaesst.
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
     groups:
       # Sicherheitskorrekturen in einem PR, unabhängig von der Art des Updates.
       sicherheit:
