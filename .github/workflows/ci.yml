@@ -195,8 +195,10 @@ jobs:
       - name: Backend-Log
         if: failure()
         run: cat "$RUNNER_TEMP/backend.log"
-      # Auch bei gruenem Lauf hochladen: test-results enthaelt dann die Traces
-      # flaky Tests (fehlgeschlagener erster Versuch, gruener Retry).
+      # Auch bei gruenem Lauf hochladen: so bleiben Fehlerkontext und Retry-
+      # Traces flaky Tests erhalten. Traces fuer jeden ersten Versuch
+      # ("retain-on-failure") verdoppelten die Laufzeit und erzeugten unter
+      # der Last selbst Flakes (2026-11-30), deshalb bleibt "on-first-retry".
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

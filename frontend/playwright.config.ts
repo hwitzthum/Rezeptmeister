@@ -73,10 +73,7 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: "http://localhost:3002",
-    // In der CI auch den ersten, fehlgeschlagenen Versuch aufzeichnen: Ein
-    // flaky Test besteht im Retry, und "on-first-retry" haette dann nur den
-    // gruenen Lauf im Trace.
-    trace: process.env.CI ? "retain-on-failure" : "on-first-retry",
+    trace: "on-first-retry",
   },
   projects: [
     {
