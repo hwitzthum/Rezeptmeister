@@ -51,6 +51,26 @@ describe("isPrivateIpv6", () => {
   });
 });
 
+describe("unspecified and reserved ranges (mirror backend guard)", () => {
+  it("flags the unspecified IPv6 address", () => {
+    expect(isPrivateIpv6("::")).toBe(true);
+    expect(isPrivateIpv6("0:0:0:0:0:0:0:0")).toBe(true);
+  });
+
+  it("flags benchmarking, IETF and multicast IPv4 ranges", () => {
+    expect(isPrivateIpv4("198.18.0.1")).toBe(true);
+    expect(isPrivateIpv4("198.19.255.254")).toBe(true);
+    expect(isPrivateIpv4("192.0.0.8")).toBe(true);
+    expect(isPrivateIpv4("224.0.0.1")).toBe(true);
+    expect(isPrivateIpv4("239.255.255.250")).toBe(true);
+    expect(isPrivateIpv4("198.20.0.1")).toBe(false);
+  });
+
+  it("rejects the unspecified IPv6 literal in URLs", async () => {
+    expect(await isSafeExternalUrl("http://[::]:8100/")).toBe(false);
+  });
+});
+
 describe("isSafeExternalUrl", () => {
   it("rejects private IP literals without a network call", async () => {
     expect(await isSafeExternalUrl("http://127.0.0.1/x")).toBe(false);
