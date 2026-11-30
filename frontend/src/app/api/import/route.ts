@@ -11,7 +11,7 @@ import {
   mealPlans,
   shoppingListItems,
 } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import {
   checkRateLimitDistributed,
   getClientIp,
@@ -20,6 +20,8 @@ import {
 import { backupSchema } from "@/lib/backup/schema";
 import { createRecipe, scheduleTextEmbeddings } from "@/lib/recipes/create";
 import { recipeDuplicateKey } from "@/lib/backup/duplicates";
+import { ingredientKey } from "@/lib/shopping/consolidate";
+import { lockShoppingList } from "@/lib/shopping/list-write";
 
 /** 20 MB reichen für mehrere tausend Rezepte ohne Bilder. */
 const MAX_BODY_BYTES = 20 * 1024 * 1024;
@@ -295,22 +297,49 @@ export async function POST(request: Request) {
       }
 
       if (backup.shoppingList.length > 0) {
-        const inserted = await tx
-          .insert(shoppingListItems)
-          .values(
-            backup.shoppingList.map((s) => ({
-              userId,
-              ingredientName: s.ingredientName,
-              amount: s.amount != null ? String(s.amount) : null,
-              unit: s.unit,
-              isChecked: s.isChecked,
-              aisleCategory: s.aisleCategory,
-              sortOrder: s.sortOrder,
-              recipeId: s.recipeId ? (idMap.get(s.recipeId) ?? null) : null,
-            })),
-          )
-          .onConflictDoNothing()
-          .returning({ id: shoppingListItems.id });
+        // Zutaten, die schon auf der eigenen Liste stehen oder im Backup
+        // doppelt vorkommen, werden uebersprungen (wie bisher "skipped").
+        await lockShoppingList(tx, userId);
+        const existingItems = await tx
+          .select({
+            ingredientName: shoppingListItems.ingredientName,
+            unit: shoppingListItems.unit,
+          })
+          .from(shoppingListItems)
+          .where(
+            and(
+              eq(shoppingListItems.userId, userId),
+              isNull(shoppingListItems.mealPlanEntryId),
+            ),
+          );
+        const seen = new Set(
+          existingItems.map((s) => ingredientKey(s.ingredientName, s.unit)),
+        );
+        const freshItems = backup.shoppingList.filter((s) => {
+          const key = ingredientKey(s.ingredientName, s.unit);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        const inserted =
+          freshItems.length === 0
+            ? []
+            : await tx
+              .insert(shoppingListItems)
+              .values(
+                freshItems.map((s) => ({
+                  userId,
+                  ingredientName: s.ingredientName,
+                  amount: s.amount != null ? String(s.amount) : null,
+                  unit: s.unit,
+                  isChecked: s.isChecked,
+                  aisleCategory: s.aisleCategory,
+                  sortOrder: s.sortOrder,
+                  recipeId: s.recipeId ? (idMap.get(s.recipeId) ?? null) : null,
+                })),
+              )
+              .onConflictDoNothing()
+              .returning({ id: shoppingListItems.id });
         summary.imported.shoppingItems = inserted.length;
         summary.skipped.shoppingItems =
           backup.shoppingList.length - inserted.length;

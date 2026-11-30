@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { shoppingListItems } from "@/lib/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { checkRateLimitDistributed, getClientIp } from "@/lib/rate-limit";
+import { lockShoppingList, sameIngredient } from "@/lib/shopping/list-write";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -63,23 +64,60 @@ export async function PUT(
   if (data.isChecked !== undefined) updates.isChecked = data.isChecked;
   if (data.aisleCategory !== undefined) updates.aisleCategory = data.aisleCategory;
 
+  const userId = session.user.id;
   try {
-    const [updated] = await db
-      .update(shoppingListItems)
-      .set(updates)
-      .where(
-        and(
-          eq(shoppingListItems.id, id),
-          eq(shoppingListItems.userId, session.user.id),
-        ),
-      )
-      .returning();
+    const outcome = await db.transaction(async (tx) => {
+      await lockShoppingList(tx, userId);
+      const [current] = await tx
+        .select()
+        .from(shoppingListItems)
+        .where(
+          and(eq(shoppingListItems.id, id), eq(shoppingListItems.userId, userId)),
+        )
+        .limit(1);
+      if (!current) return { status: "missing" as const };
 
-    if (!updated) {
+      // Umbenennen auf eine Zutat, die aus derselben Quelle schon auf der
+      // Liste steht, wuerde zwei Zeilen fuer dieselbe Zutat erzeugen.
+      if (data.ingredientName !== undefined || data.unit !== undefined) {
+        const name = updates.ingredientName ?? current.ingredientName;
+        const unit = data.unit !== undefined ? data.unit : current.unit;
+        const [clash] = await tx
+          .select({ id: shoppingListItems.id })
+          .from(shoppingListItems)
+          .where(
+            and(
+              eq(shoppingListItems.userId, userId),
+              ne(shoppingListItems.id, id),
+              current.mealPlanEntryId
+                ? eq(shoppingListItems.mealPlanEntryId, current.mealPlanEntryId)
+                : isNull(shoppingListItems.mealPlanEntryId),
+              sameIngredient(name, unit),
+            ),
+          )
+          .limit(1);
+        if (clash) return { status: "clash" as const, name };
+      }
+
+      const [updated] = await tx
+        .update(shoppingListItems)
+        .set(updates)
+        .where(eq(shoppingListItems.id, id))
+        .returning();
+      return { status: "ok" as const, updated };
+    });
+
+    if (outcome.status === "missing") {
       return NextResponse.json({ error: "Eintrag nicht gefunden." }, { status: 404 });
     }
+    if (outcome.status === "clash") {
+      return NextResponse.json(
+        { error: `«${outcome.name}» steht bereits auf der Einkaufsliste.` },
+        { status: 409 },
+      );
+    }
 
-    return NextResponse.json(updated);
+    return NextResponse.json(outcome.updated);
   } catch (err) {
     console.error("Fehler beim Aktualisieren des Einkaufslisten-Eintrags:", err);
     return NextResponse.json({ error: "Interner Serverfehler." }, { status: 500 });

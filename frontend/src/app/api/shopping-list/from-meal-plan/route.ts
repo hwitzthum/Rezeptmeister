@@ -6,6 +6,8 @@ import { and, eq, gte, lte, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { checkRateLimitDistributed, getClientIp } from "@/lib/rate-limit";
 import { getAisleCategory } from "@/lib/shopping/aisle-categories";
+import { aggregatePlanRows, type PlanIngredient } from "@/lib/shopping/consolidate";
+import { lockShoppingList } from "@/lib/shopping/list-write";
 
 const fromMealPlanSchema = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -90,8 +92,9 @@ export async function POST(request: Request) {
     ingredientsByRecipe.set(ing.recipeId, list);
   }
 
-  // Build all rows to insert
-  const allRows: (typeof shoppingListItems.$inferInsert)[] = [];
+  // Eine Zeile je Wochenplan-Eintrag und Zutat; die Einkaufsliste zeigt die
+  // Summe ueber alle Quellen (lib/shopping/consolidate.ts).
+  const planIngredients: PlanIngredient[] = [];
   for (const entry of entries) {
     const ings = ingredientsByRecipe.get(entry.recipeId) ?? [];
     const baseServings = recipeServingsMap.get(entry.recipeId) ?? 1;
@@ -100,28 +103,30 @@ export async function POST(request: Request) {
       : 1;
 
     for (const ing of ings) {
-      const scaledAmount = ing.amount
-        ? parseFloat(ing.amount) * scaleFactor
-        : null;
-
-      allRows.push({
-        userId: session.user.id,
-        ingredientName: ing.name,
-        amount: scaledAmount != null ? String(scaledAmount) : undefined,
-        unit: ing.unit ?? undefined,
-        aisleCategory: getAisleCategory(ing.name),
-        mealPlanEntryId: entry.id,
+      planIngredients.push({
+        entryId: entry.id,
+        name: ing.name,
+        amount: ing.amount ? parseFloat(ing.amount) * scaleFactor : null,
+        unit: ing.unit,
       });
     }
   }
+  const allRows = aggregatePlanRows(planIngredients).map((row) => ({
+    ...row,
+    userId,
+    aisleCategory: getAisleCategory(row.ingredientName),
+  }));
 
-  // Atomic: delete old generated items + bulk insert new ones
+  // Atomar und unter der Sperre der Liste: die bisher aus diesen Eintraegen
+  // erzeugten Zeilen ersetzen. Eigene Eintraege des Nutzers bleiben unberuehrt,
+  // deshalb zaehlt ein erneutes Erstellen nichts doppelt.
   await db.transaction(async (tx) => {
+    await lockShoppingList(tx, userId);
     await tx
       .delete(shoppingListItems)
       .where(
         and(
-          eq(shoppingListItems.userId, session.user.id),
+          eq(shoppingListItems.userId, userId),
           inArray(shoppingListItems.mealPlanEntryId, entryIds),
         ),
       );
