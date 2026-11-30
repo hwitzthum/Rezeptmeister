@@ -218,31 +218,18 @@ const MAX_PINNED_RESPONSE_BYTES = 10 * 1024 * 1024; // matches MAX_IMAGE_BYTES
 /**
  * Node-compatible `lookup` function (see http.request options) that resolves
  * a hostname, rejects the connection if any returned address is private, and
- * otherwise hands back an already-validated address for the real TCP
+ * otherwise hands back the already-validated addresses for the real TCP
  * connect — the same resolution used for validation is the one used to
  * connect, eliminating the DNS-rebinding TOCTOU window.
+ *
+ * Node never calls a custom lookup for IP-literal hosts. With autoSelectFamily (default since Node 20) Node calls the
+ * lookup with `all: true` and expects the full address list back.
  */
-function createPinnedLookup(): LookupFunction {
+export function createPinnedLookup(): LookupFunction {
   return (hostname, options, callback): void => {
-    void options;
     (async () => {
       try {
-        if (net.isIPv4(hostname)) {
-          if (isPrivateIpv4(hostname)) {
-            throw new Error(`SSRF-Schutz: private Adresse blockiert: ${hostname}`);
-          }
-          callback(null, hostname, 4);
-          return;
-        }
-        if (net.isIPv6(hostname)) {
-          if (isPrivateIpv6(hostname)) {
-            throw new Error(`SSRF-Schutz: private Adresse blockiert: ${hostname}`);
-          }
-          callback(null, hostname, 6);
-          return;
-        }
-
-        const records = await dns.lookup(hostname, { all: true });
+        const records = await dns.lookup(hostname, { ...options, all: true });
         if (!records || records.length === 0) {
           throw new Error(`Hostname nicht auflösbar: ${hostname}`);
         }
@@ -254,9 +241,12 @@ function createPinnedLookup(): LookupFunction {
             throw new Error(`SSRF-Schutz: private Adresse blockiert: ${address}`);
           }
         }
-        // Use the validated record directly for the real connection.
-        const chosen = records[0];
-        callback(null, chosen.address, chosen.family);
+        // Use the validated records directly for the real connection.
+        if (options.all) {
+          callback(null, records);
+        } else {
+          callback(null, records[0].address, records[0].family);
+        }
       } catch (err) {
         callback(err as NodeJS.ErrnoException, "", 0);
       }
