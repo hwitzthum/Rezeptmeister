@@ -204,10 +204,14 @@ test.describe("Phase 16 – Was kann ich kochen?", () => {
   });
 
   test("Match-Info zeigt 'X von Y Zutaten vorhanden'", async ({ page }) => {
+    // Eindeutige Namen ohne echte Zutatenwoerter wie im Sortier-Test: die Suche
+    // vergleicht in beide Richtungen, mit "Reis" traf jedes Rezept mit Reis aus
+    // anderen Tests 1 von 1 und verdraengte dieses von der ersten Seite.
+    const u = RUN_ID;
     await createRecipeViaApi(page, "matchinfo", [
-      { name: "Reis", amount: 300, unit: "g" },
-      { name: "Sojasauce", amount: 3, unit: "EL" },
-      { name: "Ingwer", amount: 1, unit: "Stk." },
+      { name: `Zutat-G-${u}`, amount: 300, unit: "g" },
+      { name: `Zutat-H-${u}`, amount: 3, unit: "EL" },
+      { name: `Zutat-I-${u}`, amount: 1, unit: "Stk." },
     ]);
 
     await page.goto("/suche");
@@ -215,18 +219,20 @@ test.describe("Phase 16 – Was kann ich kochen?", () => {
     await page.getByTestId("zutaten-suche-toggle").click();
 
     const input = page.getByTestId("ingredient-input");
-    await input.fill("Reis");
+    await input.fill(`Zutat-G-${u}`);
     await input.press("Enter");
-    await input.fill("Sojasauce");
+    await input.fill(`Zutat-H-${u}`);
     await input.press("Enter");
 
     // Wait for results
-    await expect(page.getByTestId("zutaten-result-list")).toBeVisible({
-      timeout: 10_000,
-    });
+    const resultList = page.getByTestId("zutaten-result-list");
+    await expect(resultList).toBeVisible({ timeout: 10_000 });
 
-    // Check match info text
-    const matchInfo = page.getByTestId("match-info").first();
+    // Match-Info der Karte dieses Rezepts, nicht des erstbesten Treffers
+    const matchInfo = resultList
+      .locator("li")
+      .filter({ hasText: `Phase16-matchinfo-${u}` })
+      .getByTestId("match-info");
     await expect(matchInfo).toContainText("2 von 3");
     await expect(matchInfo).toContainText("Zutaten vorhanden");
   });

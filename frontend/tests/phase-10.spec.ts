@@ -339,3 +339,211 @@ test.describe("Phase 10 -- Einkaufsliste", () => {
     await expect(page.getByText("Bleibt")).toBeVisible();
   });
 });
+
+// -- Quellen: Wochenplan und eigene Eintraege ------------------------------
+//
+// Je Zutat liegt eine Zeile pro Quelle in der Datenbank (eigene Eintraege,
+// je Wochenplan-Eintrag eine); die Liste zeigt eine Zeile mit der Summe.
+// Eigene Zutatennamen je Lauf und eigene Plan-Daten je Test halten die Tests
+// unabhaengig von anderen Specs, die dieselbe Admin-Liste benutzen.
+
+type Ingredient = { name: string; amount: number; unit: string };
+
+async function createRecipeWith(
+  page: import("@playwright/test").Page,
+  title: string,
+  ingredients: Ingredient[],
+): Promise<string> {
+  const resp = await page.evaluate(
+    async (args: { title: string; ingredients: Ingredient[] }) => {
+      const res = await fetch("/api/recipes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: args.title,
+          instructions: "Zubereiten.",
+          servings: 4,
+          ingredients: args.ingredients.map((ing, i) => ({
+            ...ing,
+            sortOrder: i,
+            isOptional: false,
+          })),
+          tags: ["Test"],
+          sourceType: "manual",
+        }),
+      });
+      return res.json() as Promise<{ id: string }>;
+    },
+    { title: `Phase-10-${RUN_ID}-${title}`, ingredients },
+  );
+  return resp.id;
+}
+
+async function planRecipe(
+  page: import("@playwright/test").Page,
+  date: string,
+  mealType: "mittagessen" | "abendessen",
+  recipeId: string,
+): Promise<string> {
+  const entry = await page.evaluate(
+    async (args: { date: string; mealType: string; recipeId: string }) => {
+      const res = await fetch("/api/meal-plans", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(args),
+      });
+      return res.json() as Promise<{ id: string }>;
+    },
+    { date, mealType, recipeId },
+  );
+  return entry.id;
+}
+
+async function listFromPlan(page: import("@playwright/test").Page, date: string) {
+  const status = await page.evaluate(async (d: string) => {
+    const res = await fetch("/api/shopping-list/from-meal-plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ startDate: d, endDate: d }),
+    });
+    return res.status;
+  }, date);
+  expect(status).toBe(200);
+}
+
+/** Die angezeigten Zeilen einer Zutat (es soll genau eine geben). */
+function linesOf(page: import("@playwright/test").Page, name: string) {
+  return page
+    .locator('[data-testid^="shopping-list-item-"]')
+    .filter({ hasText: name });
+}
+
+test.describe("Phase 10 -- Einkaufsliste aus Wochenplan und eigene Eintraege", () => {
+  test("10.9 Gleiche Zutat aus zwei Rezepten erscheint als eine Zeile mit Summe", async ({ page }) => {
+    await loginAdmin(page);
+    const zwiebel = `Zutat10-${RUN_ID}-a`;
+    const a = await createRecipeWith(page, "10-9-a", [{ name: zwiebel, amount: 2, unit: "Stk." }]);
+    const b = await createRecipeWith(page, "10-9-b", [{ name: zwiebel, amount: 1, unit: "Stk." }]);
+    const date = "2031-01-06";
+    await planRecipe(page, date, "mittagessen", a);
+    await planRecipe(page, date, "abendessen", b);
+
+    await listFromPlan(page, date);
+
+    await page.goto("/einkaufsliste");
+    await expect(linesOf(page, zwiebel)).toHaveCount(1, { timeout: 8_000 });
+    await expect(linesOf(page, zwiebel)).toContainText(`3 Stk. ${zwiebel}`);
+  });
+
+  test("10.10 Erneutes Erstellen zaehlt nichts doppelt und laesst eigene Eintraege stehen", async ({ page }) => {
+    await loginAdmin(page);
+    const rahm = `Zutat10-${RUN_ID}-b`;
+    const recipe = await createRecipeWith(page, "10-10", [{ name: rahm, amount: 2, unit: "dl" }]);
+    const date = "2031-01-07";
+    await planRecipe(page, date, "mittagessen", recipe);
+
+    // Eigener Eintrag derselben Zutat
+    await page.evaluate(async (name: string) => {
+      await fetch("/api/shopping-list", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ingredientName: name, amount: 1, unit: "dl" }),
+      });
+    }, rahm);
+
+    await listFromPlan(page, date);
+    await listFromPlan(page, date);
+
+    await page.goto("/einkaufsliste");
+    await expect(linesOf(page, rahm)).toHaveCount(1, { timeout: 8_000 });
+    await expect(linesOf(page, rahm)).toContainText(`3 dl ${rahm}`);
+  });
+
+  test("10.11 Ersetztes Rezept im Wochenplan: Neuerstellen entfernt seine Menge", async ({ page }) => {
+    await loginAdmin(page);
+    const knoblauch = `Zutat10-${RUN_ID}-c`;
+    const a = await createRecipeWith(page, "10-11-a", [{ name: knoblauch, amount: 2, unit: "Stk." }]);
+    const b = await createRecipeWith(page, "10-11-b", [{ name: knoblauch, amount: 4, unit: "Stk." }]);
+    const ohne = await createRecipeWith(page, "10-11-ohne", [{ name: `Zutat10-${RUN_ID}-g`, amount: 200, unit: "g" }]);
+    const date = "2031-01-08";
+    await planRecipe(page, date, "mittagessen", a);
+    await planRecipe(page, date, "abendessen", b);
+    await listFromPlan(page, date);
+
+    // Abendessen durch ein Rezept ohne Knoblauch ersetzen
+    await planRecipe(page, date, "abendessen", ohne);
+    await listFromPlan(page, date);
+
+    await page.goto("/einkaufsliste");
+    await expect(linesOf(page, knoblauch)).toHaveCount(1, { timeout: 8_000 });
+    await expect(linesOf(page, knoblauch)).toContainText(`2 Stk. ${knoblauch}`);
+  });
+
+  test("10.12 Geloeschter Wochenplan-Eintrag nimmt seine Menge mit", async ({ page }) => {
+    await loginAdmin(page);
+    const lauch = `Zutat10-${RUN_ID}-d`;
+    const a = await createRecipeWith(page, "10-12-a", [{ name: lauch, amount: 1, unit: "Stk." }]);
+    const b = await createRecipeWith(page, "10-12-b", [{ name: lauch, amount: 2, unit: "Stk." }]);
+    const date = "2031-01-09";
+    await planRecipe(page, date, "mittagessen", a);
+    const entryB = await planRecipe(page, date, "abendessen", b);
+    await listFromPlan(page, date);
+
+    const status = await page.evaluate(async (id: string) => {
+      const res = await fetch(`/api/meal-plans/${id}`, { method: "DELETE" });
+      return res.status;
+    }, entryB);
+    expect(status).toBe(200);
+
+    await page.goto("/einkaufsliste");
+    await expect(linesOf(page, lauch)).toHaveCount(1, { timeout: 8_000 });
+    await expect(linesOf(page, lauch)).toContainText(`1 Stk. ${lauch}`);
+  });
+
+  test("10.13 Dieselbe Zutat zweimal von Hand: eine Zeile mit Summe", async ({ page }) => {
+    await loginAdmin(page);
+    const zucker = `Zutat10-${RUN_ID}-e`;
+    await page.goto("/einkaufsliste");
+    await warteAufHydration(page);
+
+    for (const menge of ["2", "3"]) {
+      await page.getByTestId("shopping-list-ingredient-input").fill(zucker);
+      await page.getByTestId("shopping-list-amount-input").fill(menge);
+      await page.getByTestId("shopping-list-unit-select").selectOption("EL");
+      await page.getByTestId("shopping-list-add-button").click();
+      await expect(page.getByTestId("shopping-list-add-button")).toHaveText("Hinzufügen");
+    }
+
+    await expect(linesOf(page, zucker)).toHaveCount(1);
+    await expect(linesOf(page, zucker)).toContainText(`5 EL ${zucker}`);
+
+    // Auch nach dem Neuladen (Serverstand) genau eine Zeile
+    await page.reload();
+    await expect(linesOf(page, zucker)).toHaveCount(1, { timeout: 8_000 });
+    await expect(linesOf(page, zucker)).toContainText(`5 EL ${zucker}`);
+  });
+
+  test("10.14 Umbenennen auf eine vorhandene Zutat wird mit 409 abgelehnt", async ({ page }) => {
+    await loginAdmin(page);
+    const honig = `Zutat10-${RUN_ID}-f`;
+    const result = await page.evaluate(async (name: string) => {
+      const post = (ingredientName: string) =>
+        fetch("/api/shopping-list", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ingredientName, amount: 1, unit: "EL" }),
+        }).then((r) => r.json() as Promise<{ id: string }>);
+      await post(name);
+      const other = await post(`${name}-alt`);
+      const res = await fetch(`/api/shopping-list/${other.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ingredientName: name }),
+      });
+      return { status: res.status, body: (await res.json()) as { error?: string } };
+    }, honig);
+
+    expect(result.status).toBe(409);
+    expect(result.body.error).toBe(`«${honig}» steht bereits auf der Einkaufsliste.`);
+  });
+});
