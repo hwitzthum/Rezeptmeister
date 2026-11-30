@@ -1,0 +1,46 @@
+# Dependabot: Abhängigkeiten aktuell halten, statt Warnungen anzusammeln.
+#
+# Bis 2026-11-30 waren nur Warnungen aktiv, ohne Pull Requests. Dadurch liefen
+# 92 offene Meldungen auf (7 kritisch). Diese Datei lässt Dependabot einmal pro
+# Woche und Ökosystem einen gebündelten PR öffnen, statt einen pro Paket.
+#
+# Ein Merge nach main löst den Deploy auf Vercel und Render aus. Jeden PR vor dem
+# Merge lokal prüfen (README → "Dependency updates").
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Zurich
+    open-pull-requests-limit: 5
+    groups:
+      # Sicherheitskorrekturen in einem PR, unabhängig von der Art des Updates.
+      sicherheit:
+        applies-to: security-updates
+        patterns: ["*"]
+      # Kleine Updates gebündelt; Major-Updates kommen einzeln, weil sie
+      # Code-Anpassungen brauchen können.
+      minor-und-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+        patterns: ["*"]
+
+  - package-ecosystem: uv
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Zurich
+    open-pull-requests-limit: 5
+    groups:
+      sicherheit:
+        applies-to: security-updates
+        patterns: ["*"]
+      minor-und-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+        patterns: ["*"]
