@@ -896,54 +896,22 @@ registration, caching and the offline fallback are covered by `phase-17` in the 
 Credentials come from `TEST_ADMIN_EMAIL` / `TEST_ADMIN_PASSWORD` in the root `.env`; without them the
 mobile suite skips instead of failing.
 
-### Example GitHub Actions CI
+### Continuous Integration (GitHub Actions)
 
-```yaml
-name: CI
-on: [push, pull_request]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_DB: rezeptmeister
-          POSTGRES_USER: rezeptmeister
-          POSTGRES_PASSWORD: localdev
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-retries 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install uv
-        run: pip install uv
-      - name: Frontend unit tests
-        working-directory: frontend
-        run: npm ci && npm run test
-      - name: Frontend build
-        working-directory: frontend
-        run: npm run build
-      - name: Backend tests
-        working-directory: backend
-        run: uv sync && uv run pytest
-      - name: E2E tests
-        working-directory: frontend
-        run: |
-          npx playwright install --with-deps chromium
-          npx playwright test
-```
+`.github/workflows/ci.yml` runs on **every push**, on `main` and on every other branch, Dependabot's PR branches included (their result shows up in the PR). It can also be started by hand under *Actions → CI → Run workflow*. Three jobs run in parallel, each with its own throwaway `pgvector/pgvector:pg16` database built from `db/init.sql`:
+
+| Job | Runs | Notes |
+|-----|------|-------|
+| **Frontend** | `npm ci`, `npm run lint`, `npx vitest run`, `npm run build` | Node 24, as on Vercel. The `*.integration.test.ts` files run against the DB and are not skipped. |
+| **Backend** | `uv sync --locked --extra dev`, `pytest` with deprecation warnings as errors | Python 3.12, as in the image. `--locked` fails when `pyproject.toml` and `uv.lock` disagree. |
+| **E2E** | FastAPI on port 8100 plus `npx playwright test --project=chromium` | Also loads `db/seed.sql` and signs in with the seed account `admin@rezeptmeister.ch`. `NEXTAUTH_SECRET`, `INTERNAL_SECRET` and `ENCRYPTION_KEY` are generated fresh on every run. On failure, the Playwright report and the backend log are uploaded as artifacts. |
+
+Not in CI, on purpose:
+
+- **Live Gemini tests**: no `GEMINI_TEST_KEY` is stored, so they skip automatically.
+- **Mobile projects** (WebKit): run them locally with `npx playwright test`.
+
+A green run is not a deploy gate. Vercel and Render deploy on every push to `main`, whatever CI reports. Wait for green before you merge.
 
 ---
 
@@ -1141,17 +1109,16 @@ git push origin main
 
 ### Dependency updates
 
-`.github/dependabot.yml` makes Dependabot open grouped pull requests every Monday (06:00 Europe/Zurich), separately for `frontend/` (npm) and `backend/` (uv):
+`.github/dependabot.yml` makes Dependabot open grouped pull requests every Monday (06:00 Europe/Zurich), separately for `frontend/` (npm) and `backend/` (uv), plus one PR for the GitHub Actions used in `.github/workflows`:
 
 - **`sicherheit`**: all security fixes in one PR. This needs *Dependabot security updates* switched on (GitHub → Settings → Advanced Security).
 - **`minor-und-patch`**: non-breaking version updates in one PR. Major updates arrive one PR each, because they may need code changes.
 
-There is no CI. A Dependabot PR is not tested until you test it, and merging it deploys to production. Before merging:
+Every Dependabot PR runs through [CI](#continuous-integration-github-actions). Merging deploys to production, so only merge when CI is green. CI does not cover the mobile WebKit projects or the Docker image; for PRs that touch `backend/` or UI code, also check:
 
 ```bash
 gh pr checkout <nr>
-cd frontend && npm ci && npm run lint && npx vitest run && npm run build && npx playwright test
-cd ../backend && uv sync --extra dev && uv run pytest
+cd frontend && npx playwright test --project=mobile-safari --project=mobile-chrome --project=tablet
 docker compose build backend && docker compose up -d backend   # container must turn healthy
 ```
 
