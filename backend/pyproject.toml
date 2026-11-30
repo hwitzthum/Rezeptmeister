@@ -6,7 +6,7 @@ version = "0.1.0"
 # mehrere ReDoS-/Rekursions-Advisories hat (behoben erst in 3.0.2/4.0.0).
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.115.0",
+    "fastapi>=0.165.0",
     # Pinned explicitly (fastapi itself does not set a floor tight enough to
     # exclude vulnerable releases): starlette <1.0.1 is CVE-2026-48710
     # ("BadHost") — an unvalidated Host header lets request.url.path diverge
@@ -18,10 +18,10 @@ dependencies = [
     "starlette>=1.3.1",
     "uvicorn[standard]>=0.32.0",
     "sqlalchemy[asyncio]>=2.0.36",
-    "asyncpg>=0.30.0",
-    "alembic>=1.14.0",
-    "pgvector>=0.3.5",
-    "pydantic>=2.9.0",
+    "asyncpg>=0.32.0",
+    "alembic>=1.20.1",
+    "pgvector>=0.5.1",
+    "pydantic>=2.14.4",
     # >=2.14.2: GHSA-4xgf-cpjx-pc3j (NestedSecretsSettingsSource followed
     # symlinks outside secrets_dir in 2.12.0-2.14.1).
     "pydantic-settings>=2.14.2",
@@ -35,7 +35,7 @@ dependencies = [
     # 13.0.0 fixes all of them.
     "Pillow>=13.0.0",
     "google-genai>=1.0.0",
-    "beautifulsoup4>=4.12.3",
+    "beautifulsoup4>=4.15.0",
     # Pinned explicitly: idna is only a transitive dependency (pulled in by
     # httpx/anyio, which perform every outbound HTTPS request this service
     # makes) with no direct floor of our own, so it silently resolved to a
@@ -48,7 +48,7 @@ dependencies = [
     # crafted hostname hangs idna.encode() well past two minutes, blocking the
     # single-process asyncio event loop for every concurrent request. 3.15
     # fixes it.
-    "idna>=3.15",
+    "idna>=3.20",
 ]
 
 [project.optional-dependencies]
@@ -58,7 +58,7 @@ dev = [
     # >=9.0.3: CVE-2025-71176 (unsafe tmpdir handling).
     "pytest>=9.0.3",
     "pytest-asyncio>=0.24.0",
-    "pytest-httpx>=0.32.0",
+    "pytest-httpx>=0.36.2",
     "httpx>=0.27.2",
 ]
 
