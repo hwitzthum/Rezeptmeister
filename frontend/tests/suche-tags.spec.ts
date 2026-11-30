@@ -9,7 +9,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
-import { loginAdmin } from "./mobile-helpers";
+import { loginAdmin, warteAufSeitenruhe } from "./mobile-helpers";
 
 const RUN_ID = Date.now().toString(36);
 const TAG = `Asiatisch${RUN_ID}`;
@@ -59,6 +59,9 @@ test.describe("Suche nach Tags", () => {
 
   test("das Suchfeld findet ein Rezept ueber seinen Tag", async ({ page }) => {
     await page.goto("/suche");
+    // Vor der Hydration filtert die Eingabe nicht: die ungefilterte Liste zeigt
+    // beide Rezepte, und TITEL_OHNE ist sichtbar (CI, 2026-11-30).
+    await warteAufSeitenruhe(page);
     await page.getByRole("textbox").first().fill(TAG.toLowerCase());
     await expect(page.getByText(TITEL_MIT)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(TITEL_OHNE)).toHaveCount(0);
@@ -66,6 +69,7 @@ test.describe("Suche nach Tags", () => {
 
   test("der Tag-Filter listet den Tag mit Anzahl und filtert die Treffer", async ({ page }) => {
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     const select = page.locator("select[name=tag]").first();
     await expect(select.locator("option", { hasText: `${TAG} (1)` })).toHaveCount(1, {
       timeout: 10_000,
