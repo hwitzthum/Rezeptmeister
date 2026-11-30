@@ -12,38 +12,14 @@ gesetzten Vektor und landet im Vektor-Zweig zuletzt; ein Platz an der Spitze
 kommt allein vom Tag-Treffer.
 """
 
-import asyncio
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from tests.conftest import requires_db
 
-def _database_available() -> bool:
-    try:
-        import asyncpg  # noqa: F401
-        from sqlalchemy import text
-
-        from app.database import engine
-
-        async def _ping() -> None:
-            try:
-                async with engine.connect() as conn:
-                    await conn.execute(text("SELECT 1"))
-            finally:
-                await engine.dispose()
-
-        asyncio.run(_ping())
-        return True
-    except Exception:
-        return False
-
-
-requires_db = pytest.mark.skipif(
-    not _database_available(),
-    reason="PostgreSQL nicht erreichbar — DB-Integrationstests übersprungen.",
-)
 
 VECTOR = [0.1] * 3072
 GEGENVEKTOR = [-0.1] * 3072

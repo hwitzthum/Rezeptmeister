@@ -7,38 +7,14 @@ nicht sinnvoll gegen eine leichtere Engine prüfen. Fehlt die Datenbank, werden
 sie übersprungen. Nur der Gemini-Aufruf ist gemockt.
 """
 
-import asyncio
 import uuid
 from types import SimpleNamespace
 
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from tests.conftest import requires_db
 
-def _database_available() -> bool:
-    try:
-        import asyncpg  # noqa: F401
-        from sqlalchemy import text
-
-        from app.database import engine
-
-        async def _ping() -> None:
-            try:
-                async with engine.connect() as conn:
-                    await conn.execute(text("SELECT 1"))
-            finally:
-                await engine.dispose()
-
-        asyncio.run(_ping())
-        return True
-    except Exception:
-        return False
-
-
-requires_db = pytest.mark.skipif(
-    not _database_available(),
-    reason="PostgreSQL nicht erreichbar — DB-Integrationstests übersprungen.",
-)
 
 JPEG_BYTES = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
 

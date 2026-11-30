@@ -9,8 +9,20 @@ Das erlaubt Route-Tests ohne eine echte Datenbankverbindung laufen zu lassen,
 da alle Background-Tasks in den Tests ohnehin gemockt werden.
 """
 
+import os
 import sys
 from unittest.mock import AsyncMock, MagicMock
+
+# Muss >= 32 Zeichen sein, sonst lehnt der Validator in app.config (check_internal_secret)
+# die Settings-Instanziierung ab und app.main kann nicht importiert werden.
+TEST_INTERNAL_SECRET = "a" * 32
+
+# Schon beim Sammeln setzen, nicht erst in der Fixture unten: Die Testmodule
+# importieren app.* und pruefen die DB (requires_db), bevor eine Fixture laeuft.
+# Ohne Wert scheiterte dort get_settings(). Lokal fiel das nicht auf, weil
+# backend/.env den Wert liefert; in der CI wurden so alle DB-Tests still
+# uebersprungen (gemessen 2026-11-30).
+os.environ.setdefault("INTERNAL_SECRET", TEST_INTERNAL_SECRET)
 
 
 def _make_mock_db_module() -> MagicMock:
@@ -58,9 +70,52 @@ except ImportError:
 import pathlib  # noqa: E402
 import pytest  # noqa: E402
 
-# Muss >= 32 Zeichen sein, sonst lehnt der Validator in app.config (check_internal_secret)
-# die Settings-Instanziierung ab und app.main kann nicht importiert werden.
-TEST_INTERNAL_SECRET = "a" * 32
+# ── DB-Verfuegbarkeit fuer Integrationstests ──────────────────────────────────
+
+
+def _database_available() -> bool:
+    """
+    True, wenn die PostgreSQL-Instanz aus DATABASE_URL antwortet.
+
+    Nur Verbindungsfehler bedeuten «nicht erreichbar». Andere Fehler (etwa eine
+    ungueltige Konfiguration) werden nicht geschluckt: sie liessen sonst alle
+    DB-Tests still verschwinden, statt den Lauf scheitern zu lassen.
+    """
+    try:
+        import asyncpg  # noqa: F401
+    except ImportError:
+        return False
+
+    import asyncio
+
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    from app.database import engine
+
+    async def _ping() -> None:
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+        finally:
+            # Verbindungen duerfen die Event-Loop dieses Checks nicht ueberleben.
+            await engine.dispose()
+
+    try:
+        asyncio.run(_ping())
+    except (OSError, DBAPIError):
+        if os.environ.get("REQUIRE_DB") == "1":
+            raise RuntimeError(
+                "REQUIRE_DB=1, aber PostgreSQL ist nicht erreichbar (DATABASE_URL pruefen)."
+            ) from None
+        return False
+    return True
+
+
+requires_db = pytest.mark.skipif(
+    not _database_available(),
+    reason="PostgreSQL nicht erreichbar — DB-Integrationstests übersprungen.",
+)
 
 
 @pytest.fixture(autouse=True)
