@@ -222,7 +222,8 @@ const MAX_PINNED_RESPONSE_BYTES = 10 * 1024 * 1024; // matches MAX_IMAGE_BYTES
  * connect — the same resolution used for validation is the one used to
  * connect, eliminating the DNS-rebinding TOCTOU window.
  *
- * Node never calls a custom lookup for IP-literal hosts. With autoSelectFamily (default since Node 20) Node calls the
+ * Node never calls a custom lookup for IP-literal hosts; pinnedGet() checks
+ * those itself. With autoSelectFamily (default since Node 20) Node calls the
  * lookup with `all: true` and expects the full address list back.
  */
 export function createPinnedLookup(): LookupFunction {
@@ -284,6 +285,15 @@ export function pinnedGet(
     }
     if (url.protocol !== "http:" && url.protocol !== "https:") {
       reject(new Error(`Ungültiges Schema: ${url.protocol}`));
+      return;
+    }
+    // IP-literal hosts bypass the custom lookup, so validate them here.
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    if (
+      (net.isIPv4(host) && isPrivateIpv4(host)) ||
+      (net.isIPv6(host) && isPrivateIpv6(host))
+    ) {
+      reject(new Error(`SSRF-Schutz: private Adresse blockiert: ${host}`));
       return;
     }
 

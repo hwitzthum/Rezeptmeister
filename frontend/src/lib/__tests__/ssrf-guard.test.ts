@@ -120,9 +120,20 @@ describe("isSafeExternalUrl", () => {
 
 describe("pinnedGet", () => {
   it("refuses to connect to a private IP literal even though it is the literal request target", async () => {
+    // Node never calls the custom lookup for IP literals, so the literal
+    // must be rejected by pinnedGet itself — against a listening server,
+    // so a refused connection cannot make this test pass by accident.
+    await withLoopbackServer(async (port) => {
+      await expect(
+        pinnedGet(`http://127.0.0.1:${port}/`, {}, 1_000),
+      ).rejects.toThrow(/SSRF-Schutz/);
+    });
+  });
+
+  it("refuses a private IPv6 literal in brackets", async () => {
     await expect(
-      pinnedGet("http://127.0.0.1:1/unreachable", {}, 1_000),
-    ).rejects.toThrow();
+      pinnedGet("http://[::1]:1/", {}, 1_000),
+    ).rejects.toThrow(/SSRF-Schutz/);
   });
 
   it("pins DNS resolution for the real connection to a validated address (loopback test server via 'localhost')", async () => {
