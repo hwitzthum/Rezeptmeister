@@ -113,7 +113,11 @@ jobs:
 
   e2e:
     name: E2E (Playwright, Desktop)
-    runs-on: ubuntu-latest
+    # Fest statt ubuntu-latest: ubuntu-latest ist seit 2026-11 Ubuntu 26.04,
+    # und Playwright 1.59 installiert dort kein Chromium ("does not support
+    # chromium on ubuntu26.04-x64"). Auf ubuntu-latest zurueck, sobald
+    # @playwright/test eine Version hat, die 26.04 unterstuetzt.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
       db:
