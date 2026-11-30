@@ -552,6 +552,7 @@ uv run pytest tests/test_embedding_service.py       # Single file
 uv run pytest -k "test_ocr"                         # By name
 uv run ruff check .                                  # Lint (rules in pyproject.toml, same as CI)
 uv run alembic upgrade head                         # Apply migrations
+uv run alembic check                                # Models vs. DB schema (same as CI)
 uv run alembic revision --autogenerate -m "desc"    # Generate migration
 ```
 
@@ -904,7 +905,7 @@ mobile suite skips instead of failing.
 | Job | Runs | Notes |
 |-----|------|-------|
 | **Frontend** | `npm ci`, `npm run lint`, `npx vitest run`, `npm run build` | Node 24, as on Vercel. The `*.integration.test.ts` files run against the DB and are not skipped. |
-| **Backend** | `uv sync --locked --extra dev`, `ruff check`, `pytest` with deprecation warnings as errors | Python 3.12, as in the image. `--locked` fails when `pyproject.toml` and `uv.lock` disagree. |
+| **Backend** | `uv sync --locked --extra dev`, `alembic stamp head` + `alembic check`, `ruff check`, `pytest` with deprecation warnings as errors | Python 3.12, as in the image. `--locked` fails when `pyproject.toml` and `uv.lock` disagree. `alembic check` fails when the SQLAlchemy models (including their indexes) differ from `db/init.sql`. |
 | **E2E** | FastAPI on port 8100 plus `npx playwright test --project=chromium` | Also loads `db/seed.sql` and signs in with the seed account `admin@rezeptmeister.ch`. `NEXTAUTH_SECRET`, `INTERNAL_SECRET` and `ENCRYPTION_KEY` are generated fresh on every run. On failure, the Playwright report and the backend log are uploaded as artifacts. |
 
 Not in CI, on purpose:
@@ -1022,6 +1023,21 @@ string. Every migration in this repo is written to be idempotent (`IF NOT EXISTS
 > the credentials). The `recipe_cook_logs` table itself is unaffected by that repair — only the
 > history row goes away, which is correct, because production DDL here is not tracked by any
 > migration tool.
+
+**Production matches `db/init.sql`** (verified 2026-11-30 against the catalog: indexes, columns,
+constraints). A schema change therefore goes into four places: `frontend/src/lib/db/schema.ts`, a
+new idempotent file in `frontend/drizzle/` (local DBs), `db/init.sql` (production, CI, fresh
+setups) and the SQLAlchemy models in `backend/app/models/`, **including indexes** — otherwise
+`alembic revision --autogenerate` proposes to drop them, and Render would apply that migration on
+deploy. CI's `alembic check` fails when models and `db/init.sql` disagree. It compares index
+columns and expressions, but not operator classes or `WITH` parameters.
+
+`idx_shopping_list_unique_ingredient` (from `0003_unique_shopping_list_items.sql`) exists only in
+local Drizzle databases, **not in production** and therefore not in `db/init.sql` or the models.
+Several shopping-list write paths (manual add, rename, list from meal plan) still insert without
+handling a conflict and would fail with a 500 against it. The index goes to production only once
+every write path merges on conflict. `0006_align_with_production.sql` only aligns local Drizzle
+databases; production already has that state.
 
 **`0004_smart_search.sql` is required for search to work at all.** Without `pg_trgm`, the
 `rm_normalize()` function and the two trigram indexes, every query with a search term fails on the
