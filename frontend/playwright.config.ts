@@ -48,6 +48,14 @@ const STORAGE_STATE = "./.auth/mobile.json";
 const MOBILE_TIMEOUT = 60_000;
 
 /**
+ * Dasselbe gilt in der CI fuer das `chromium`-Projekt: Auf dem GitHub-Runner
+ * uebersetzt `next dev` jede Route beim ersten Aufruf deutlich langsamer.
+ * Der Backup-Test (phase-21) braucht warm 12 s, kalt lief er in die 30 s
+ * (gemessen 2026-11-30). Lokal bleibt die Vorgabe.
+ */
+const CHROMIUM_TIMEOUT = process.env.CI ? 60_000 : undefined;
+
+/**
  * Ohne das faengt `page.route` in WebKit nichts ab: der Service Worker meldet
  * sich zwar bei `/api/`-Aufrufen sofort wieder ab (network-only), die Anfrage
  * gilt dem Browser danach aber als vom Worker ausgeloest — und die reicht
@@ -72,6 +80,7 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
       testIgnore: [MOBILE_SPECS, MOBILE_SETUP],
+      timeout: CHROMIUM_TIMEOUT,
     },
     {
       name: "mobile-setup",

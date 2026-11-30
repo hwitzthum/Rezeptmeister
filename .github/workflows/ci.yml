@@ -94,6 +94,9 @@ jobs:
         working-directory: backend
     env:
       DATABASE_URL: postgresql+asyncpg://rezeptmeister:localdev@localhost:5432/rezeptmeister
+      # Ohne DB faellt der Lauf, statt die DB-Tests still zu ueberspringen
+      # (tests/conftest.py).
+      REQUIRE_DB: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0
