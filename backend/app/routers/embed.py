@@ -6,7 +6,7 @@ Fehler in Background Tasks werden geloggt, nie nach oben propagiert.
 """
 
 import logging
-from typing import Annotated, Optional
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Header
@@ -43,7 +43,7 @@ class ImageEmbedRequest(BaseModel):
 class MultimodalEmbedRequest(BaseModel):
     recipe_id: UUID
     text: Annotated[str, Field(max_length=50_000)]
-    image_id: Optional[UUID] = None
+    image_id: UUID | None = None
 
 
 # ── Background Tasks ───────────────────────────────────────────────────────────
@@ -141,7 +141,7 @@ async def _bg_embed_multimodal(
 async def embed_text_endpoint(
     body: TextEmbedRequest,
     background_tasks: BackgroundTasks,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ) -> None:
     """
     Fire-and-forget Text-Embedding für ein Rezept.
@@ -156,7 +156,7 @@ async def embed_text_endpoint(
 async def embed_image_endpoint(
     body: ImageEmbedRequest,
     background_tasks: BackgroundTasks,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ) -> None:
     """Fire-and-forget Bild-Embedding via gemini-embedding-2-preview."""
     if not x_gemini_api_key:
@@ -168,7 +168,7 @@ async def embed_image_endpoint(
 async def embed_multimodal_endpoint(
     body: MultimodalEmbedRequest,
     background_tasks: BackgroundTasks,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ) -> None:
     """
     Fire-and-forget kombiniertes Text+Bild-Embedding.

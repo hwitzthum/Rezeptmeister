@@ -12,7 +12,6 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from tests.conftest import TEST_INTERNAL_SECRET
 from app.services.suggestion_service import (
     ANZAHL_VORSCHLAEGE,
     RecipeSuggestion,
@@ -26,7 +25,7 @@ from app.services.suggestion_service import (
     find_quality_issues,
     normalize_suggestions,
 )
-
+from tests.conftest import TEST_INTERNAL_SECRET
 
 # ── Testdaten ─────────────────────────────────────────────────────────────────
 

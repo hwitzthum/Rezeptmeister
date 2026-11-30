@@ -3,8 +3,9 @@ Tests für den Embedding-Service.
 Mock-basiert – kein echter Gemini-API-Aufruf erforderlich.
 """
 
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 
 def _make_mock_client(values: list[float] | None = None):
@@ -61,8 +62,8 @@ class TestEmbedText:
     async def test_uses_correct_model(self):
         mock_client = _make_mock_client()
         with patch(_PATCH, return_value=mock_client):
-            from app.services.embedding_service import embed_text
             from app.config import get_settings
+            from app.services.embedding_service import embed_text
             await embed_text("test", "key")
 
         call_kwargs = mock_client.aio.models.embed_content.call_args

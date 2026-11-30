@@ -14,14 +14,15 @@ import asyncio
 import io
 import logging
 import uuid
-from typing import Annotated, Optional
+from pathlib import Path
+from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException
 from google.genai import types
 from PIL import Image as PilImage
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update, not_, exists
+from sqlalchemy import exists, not_, select, update
 
 from app.config import get_settings
 from app.database import AsyncSessionLocal
@@ -30,6 +31,24 @@ from app.routers.embed import _bg_embed_image
 from app.services._utils import get_gemini_client, map_gemini_error
 from app.services.ai_service import generate_structured
 from app.services.image_prompt_service import build_image_prompt
+from app.services.ocr_service import OcrResult
+from app.services.plan_week_service import (
+    PlanWeekRequest,
+    PlanWeekResponse,
+    PlanWeekResult,
+    build_plan_prompt,
+    find_plan_issues,
+    repair_plan,
+)
+from app.services.plan_week_service import (
+    build_retry_prompt as build_plan_retry_prompt,
+)
+from app.services.substitution_service import (
+    SubstituteRequest,
+    SubstituteResponse,
+    build_substitute_prompt,
+    normalize_substitutes,
+)
 from app.services.suggestion_service import (
     SuggestRequest,
     SuggestResponse,
@@ -38,22 +57,6 @@ from app.services.suggestion_service import (
     drop_unusable,
     find_quality_issues,
     normalize_suggestions,
-)
-from app.services.ocr_service import OcrResult
-from app.services.plan_week_service import (
-    PlanWeekRequest,
-    PlanWeekResponse,
-    PlanWeekResult,
-    build_plan_prompt,
-    build_retry_prompt as build_plan_retry_prompt,
-    find_plan_issues,
-    repair_plan,
-)
-from app.services.substitution_service import (
-    SubstituteRequest,
-    SubstituteResponse,
-    build_substitute_prompt,
-    normalize_substitutes,
 )
 
 logger = logging.getLogger(__name__)
@@ -112,13 +115,33 @@ def _process_generated_image(
     return orig_bytes, thumb_bytes, file_size, width, height
 
 
+def _save_generated_image_locally(
+    upload_dir: str,
+    original_filename: str,
+    orig_bytes: bytes,
+    thumbnail_filename: str,
+    thumb_bytes: bytes,
+) -> None:
+    """
+    Schreibt Original und Thumbnail ins lokale Upload-Verzeichnis (Dev-Modus).
+    Blockierende Dateisystem-Arbeit; läuft via asyncio.to_thread im Thread-Pool.
+    """
+    root = Path(upload_dir).resolve()
+    originals_dir = root / "originals"
+    thumbnails_dir = root / "thumbnails"
+    originals_dir.mkdir(parents=True, exist_ok=True)
+    thumbnails_dir.mkdir(parents=True, exist_ok=True)
+    (originals_dir / original_filename).write_bytes(orig_bytes)
+    (thumbnails_dir / thumbnail_filename).write_bytes(thumb_bytes)
+
+
 # ── /ai/suggest ────────────────────────────────────────────────────────────────
 
 
 @router.post("/suggest")
 async def suggest_recipes(
     body: SuggestRequest,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ):
     """
     Schlägt fünf Rezepte vor, die zur Sammlung, zu den Vorgaben und zur
@@ -167,7 +190,7 @@ async def suggest_recipes(
             suggestions = drop_unusable(suggestions, body)
     except Exception as e:
         logger.error(f"Suggest-Fehler: {type(e).__name__}: {e}")
-        raise HTTPException(status_code=502, detail="KI-Dienst momentan nicht verfügbar.")
+        raise HTTPException(status_code=502, detail="KI-Dienst momentan nicht verfügbar.") from None
 
     # Fortlaufende Nummerierung, auch wenn gefiltert wurde.
     for index, suggestion in enumerate(suggestions, start=1):
@@ -189,7 +212,7 @@ class GenerateRecipeRequest(BaseModel):
 @router.post("/generate-recipe", response_model=OcrResult)
 async def generate_recipe(
     body: GenerateRecipeRequest,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ) -> OcrResult:
     """Generiert ein vollständiges Rezept aus einem Vorschlags-Titel und -Beschreibung."""
     if not x_gemini_api_key:
@@ -219,7 +242,7 @@ async def generate_recipe(
         )
     except Exception as e:
         logger.error(f"Generate-Recipe-Fehler: {type(e).__name__}: {e}")
-        raise HTTPException(status_code=502, detail="KI-Dienst momentan nicht verfügbar.")
+        raise HTTPException(status_code=502, detail="KI-Dienst momentan nicht verfügbar.") from None
 
     result.source_type = "ai_generated"
     return result
@@ -239,7 +262,7 @@ class GenerateImageRequest(BaseModel):
 async def generate_image(
     body: GenerateImageRequest,
     background_tasks: BackgroundTasks,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ):
     """
     Generiert ein KI-Bild für ein Rezept, speichert Original + Thumbnail
@@ -250,7 +273,7 @@ async def generate_image(
 
     # Gemini Image Generation aufrufen (mit Retry bei fehlendem Bild)
     client = get_gemini_client(x_gemini_api_key)
-    image_bytes: Optional[bytes] = None
+    image_bytes: bytes | None = None
     max_attempts = 3
 
     for attempt in range(1, max_attempts + 1):
@@ -273,7 +296,7 @@ async def generate_image(
         except Exception as e:
             logger.error(f"Bildgenerierungs-Fehler (Versuch {attempt}): {type(e).__name__}: {e}")
             if attempt == max_attempts:
-                raise HTTPException(status_code=502, detail="KI-Bildgenerierung fehlgeschlagen.")
+                raise HTTPException(status_code=502, detail="KI-Bildgenerierung fehlgeschlagen.") from None
             continue
 
         # Bild-Part aus Antwort extrahieren (Denk-Parts können Entwürfe sein)
@@ -294,7 +317,8 @@ async def generate_image(
                 if part.text:
                     parts_info.append(f"text({len(part.text)} chars)")
                 elif part.inline_data:
-                    parts_info.append(f"inline_data(mime={part.inline_data.mime_type}, size={len(part.inline_data.data) if part.inline_data.data else 0})")
+                    size = len(part.inline_data.data) if part.inline_data.data else 0
+                    parts_info.append(f"inline_data(mime={part.inline_data.mime_type}, size={size})")
                 else:
                     parts_info.append("unknown_part")
         logger.warning(f"Kein Bild in Versuch {attempt}/{max_attempts}. Response parts: {parts_info}")
@@ -317,7 +341,7 @@ async def generate_image(
         )
     except Exception as e:
         logger.error(f"Bild-Verarbeitung-Fehler: {type(e).__name__}: {e}")
-        raise HTTPException(status_code=500, detail="Bild konnte nicht verarbeitet werden.")
+        raise HTTPException(status_code=500, detail="Bild konnte nicht verarbeitet werden.") from None
 
     # Upload to Supabase Storage (or local filesystem as fallback)
     if settings.supabase_url:
@@ -342,70 +366,65 @@ async def generate_image(
                     raise HTTPException(status_code=500, detail="Bild-Upload fehlgeschlagen.")
         except httpx.HTTPError as e:
             logger.error(f"Supabase upload error: {type(e).__name__}: {e}")
-            raise HTTPException(status_code=500, detail="Bild-Upload fehlgeschlagen.")
+            raise HTTPException(status_code=500, detail="Bild-Upload fehlgeschlagen.") from None
     else:
         # Local filesystem fallback (dev mode)
-        from pathlib import Path
-        upload_dir = Path(settings.upload_dir).resolve()
-        originals_dir = upload_dir / "originals"
-        thumbnails_dir = upload_dir / "thumbnails"
-        originals_dir.mkdir(parents=True, exist_ok=True)
-        thumbnails_dir.mkdir(parents=True, exist_ok=True)
-        (originals_dir / original_filename).write_bytes(orig_bytes)
-        (thumbnails_dir / thumbnail_filename).write_bytes(thumb_bytes)
+        await asyncio.to_thread(
+            _save_generated_image_locally,
+            settings.upload_dir, original_filename, orig_bytes, thumbnail_filename, thumb_bytes,
+        )
 
     # DB-Eintrag anlegen
     try:
         recipe_uuid = uuid.UUID(body.recipe_id)
         user_uuid = uuid.UUID(body.user_id)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Ungültige recipe_id oder user_id.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail="Ungültige recipe_id oder user_id.") from e
 
     image_id = uuid.uuid4()
     # API-relativer Pfad (konsistent mit dem Upload-Endpunkt: /api/uploads/originals/...)
     db_file_path = f"/api/uploads/originals/{original_filename}"
 
     # Bild atomisch einfügen und is_primary setzen, wenn noch kein Primary-Image existiert
-    async with AsyncSessionLocal() as session:
-        async with session.begin():
-            new_image = Image(
-                id=image_id,
-                user_id=user_uuid,
-                recipe_id=recipe_uuid,
-                file_path=db_file_path,
-                file_name=original_filename,
-                mime_type="image/webp",
-                file_size_bytes=file_size,
-                width=width,
-                height=height,
-                source_type="ai_generated",
-                alt_text=f"KI-generiertes Bild für {body.title}",
-                is_primary=False,
-            )
-            session.add(new_image)
-            await session.flush()
+    async with AsyncSessionLocal() as session, session.begin():
+        new_image = Image(
+            id=image_id,
+            user_id=user_uuid,
+            recipe_id=recipe_uuid,
+            file_path=db_file_path,
+            file_name=original_filename,
+            mime_type="image/webp",
+            file_size_bytes=file_size,
+            width=width,
+            height=height,
+            source_type="ai_generated",
+            alt_text=f"KI-generiertes Bild für {body.title}",
+            is_primary=False,
+        )
+        session.add(new_image)
+        await session.flush()
 
-            # Atomar zum Primary machen, wenn kein anderes Primary existiert;
-            # RETURNING liefert den gesetzten Wert ohne extra SELECT.
-            result = await session.execute(
-                update(Image)
-                .where(
-                    Image.id == image_id,
-                    not_(
-                        exists(
-                            select(Image.id).where(
-                                Image.recipe_id == recipe_uuid,
-                                Image.is_primary == True,  # noqa: E712
-                                Image.id != image_id,
-                            )
+        # Atomar zum Primary machen, wenn kein anderes Primary existiert;
+        # RETURNING liefert den gesetzten Wert ohne extra SELECT.
+        result = await session.execute(
+            update(Image)
+            .where(
+                Image.id == image_id,
+                not_(
+                    exists(
+                        select(Image.id).where(
+                            Image.recipe_id == recipe_uuid,
+                            Image.is_primary == True,  # noqa: E712
+                            Image.id != image_id,
                         )
-                    ),
-                )
-                .values(is_primary=True)
-                .returning(Image.is_primary)
+                    )
+                ),
             )
-            row = result.one_or_none()
-            is_primary_val = row[0] if row else False
+            .values(is_primary=True)
+            .returning(Image.is_primary)
+        )
+        row = result.one_or_none()
+        is_primary_val = row[0] if row else False
 
     # Bild-Embedding als Background Task starten
     background_tasks.add_task(_bg_embed_image, image_id, x_gemini_api_key)
@@ -424,7 +443,7 @@ async def generate_image(
 
 class IngredientItem(BaseModel):
     name: Annotated[str, Field(max_length=200)]
-    amount: Optional[float] = None
+    amount: float | None = None
     unit: Annotated[str, Field(max_length=20)] = ""
 
 
@@ -437,7 +456,7 @@ class ScaleRecipeRequest(BaseModel):
 
 class ScaledIngredient(BaseModel):
     name: str
-    amount: Optional[float]
+    amount: float | None
     unit: str
 
 
@@ -471,7 +490,7 @@ def _simplify_unit(amount: float, unit: str) -> tuple[float, str]:
 @router.post("/scale-recipe", response_model=ScaleResponse)
 async def scale_recipe(
     body: ScaleRecipeRequest,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ) -> ScaleResponse:
     """Skaliert ein Rezept auf eine neue Portionsgrösse. Bei extremer Skalierung KI-Hinweise."""
     if body.original_servings <= 0 or body.target_servings <= 0:
@@ -539,7 +558,7 @@ class NutritionResponse(BaseModel):
 @router.post("/nutrition", response_model=NutritionResponse)
 async def calculate_nutrition(
     body: NutritionRequest,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ) -> NutritionResponse:
     """Schätzt Nährwerte pro Portion basierend auf der Zutatenliste."""
     if not x_gemini_api_key:
@@ -570,7 +589,7 @@ async def calculate_nutrition(
         )
     except Exception as e:
         logger.error(f"Nutrition-Fehler: {type(e).__name__}: {e}")
-        raise HTTPException(status_code=502, detail="KI-Dienst momentan nicht verfügbar.")
+        raise HTTPException(status_code=502, detail="KI-Dienst momentan nicht verfügbar.") from None
 
     label = f"ca. {per_serving.kcal} kcal"
     return NutritionResponse(per_serving=per_serving, label=label)
@@ -582,7 +601,7 @@ async def calculate_nutrition(
 @router.post("/substitute", response_model=SubstituteResponse)
 async def substitute_ingredient(
     body: SubstituteRequest,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ) -> SubstituteResponse:
     """Drei Ersatzmöglichkeiten für eine fehlende Zutat, mit Menge und Auswirkung."""
     if not x_gemini_api_key:
@@ -598,7 +617,7 @@ async def substitute_ingredient(
         )
     except Exception as e:
         logger.error(f"Substitute-Fehler: {type(e).__name__}: {e}")
-        raise map_gemini_error(e)
+        raise map_gemini_error(e) from e
 
     result = normalize_substitutes(raw)
     if not result.substitutes:
@@ -616,7 +635,7 @@ PLAN_THINKING_LEVEL = "low"
 @router.post("/plan-week", response_model=PlanWeekResult)
 async def plan_week(
     body: PlanWeekRequest,
-    x_gemini_api_key: Optional[str] = Header(None),
+    x_gemini_api_key: str | None = Header(None),
 ) -> PlanWeekResult:
     """Wochenplan aus den eigenen Rezepten: Modell wählt, Schranke prüft, Auffüller garantiert Vollständigkeit."""
     if not x_gemini_api_key:
@@ -657,7 +676,7 @@ async def plan_week(
         raise
     except Exception as e:
         logger.error(f"Wochenplan-Fehler: {type(e).__name__}: {e}")
-        raise map_gemini_error(e)
+        raise map_gemini_error(e) from e
 
     repaired, filled = repair_plan(entries, body)
     return PlanWeekResult(

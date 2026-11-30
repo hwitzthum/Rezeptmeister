@@ -184,9 +184,12 @@ export function RecipeCard({
   className = "",
 }: RecipeCardProps) {
   const [favorite, setFavorite] = React.useState(isFavorite);
-  React.useEffect(() => {
+  // Neuer Wert von aussen ueberschreibt den lokalen; angepasst waehrend des Renderns.
+  const [prevIsFavorite, setPrevIsFavorite] = React.useState(isFavorite);
+  if (isFavorite !== prevIsFavorite) {
+    setPrevIsFavorite(isFavorite);
     setFavorite(isFavorite);
-  }, [isFavorite]);
+  }
   const diff = difficulty ? difficultyLabel[difficulty] : null;
 
   function handleFavoriteClick(e: React.MouseEvent) {

@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { recipes, images, shoppingListItems, mealPlans, users, recipeCookLogs } from "@/lib/db/schema";
 import { eq, desc, and, sql, inArray, gte, lt } from "drizzle-orm";
 import { thumbnailUrl } from "@/lib/images";
+import { isoDateDaysAgo } from "@/lib/format";
 import DashboardClient from "@/components/dashboard/DashboardClient";
 
 export const metadata = { title: "Dashboard" };
@@ -27,7 +28,7 @@ export default async function DashboardPage() {
   const userName = session.user.name ?? session.user.email?.split("@")[0] ?? "";
 
   // «Lange nicht mehr gekocht»: mindestens zweimal gekocht, zuletzt vor über 60 Tagen
-  const sixtyDaysAgo = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
+  const sixtyDaysAgo = isoDateDaysAgo(60);
 
   const [recentRecipes, favoriteRecipes, shoppingCountResult, todayMeals, userRow, recentCooked, longAgoCooked] =
     await Promise.all([

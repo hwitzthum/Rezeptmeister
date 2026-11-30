@@ -190,7 +190,9 @@ export default function ShoppingListClient({ initialItems, userId }: Props) {
 
   /** Snapshot of the list for rollbacks, without stale closure captures. */
   const itemsRef = useRef(items);
-  itemsRef.current = items;
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
 
   const handleAdd = useCallback(
     async (e: React.FormEvent) => {

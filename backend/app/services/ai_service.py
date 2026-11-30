@@ -2,7 +2,7 @@
 Hilfsfunktionen für strukturierte KI-Textgenerierung via Gemini.
 """
 
-from typing import Any, Type
+from typing import Any
 
 from google.genai import types
 
@@ -11,7 +11,7 @@ from app.services._utils import get_gemini_client
 
 async def generate_structured(
     prompt: str,
-    response_schema: Type,
+    response_schema: type,
     api_key: str,
     model: str,
     max_output_tokens: int | None = None,

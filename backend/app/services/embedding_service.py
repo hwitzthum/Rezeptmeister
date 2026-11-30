@@ -8,7 +8,9 @@ task_type wird von diesem Modell nicht unterstützt – stattdessen Inhaltspräf
   - Anfrage (Suche):        "search_query: {text}"
 """
 
+import asyncio
 import logging
+from pathlib import Path
 
 from google.genai import types
 
@@ -39,8 +41,7 @@ async def embed_image(image_path: str, api_key: str) -> list[float]:
     Liegt im gleichen semantischen Raum wie Text-Embeddings.
     """
     try:
-        with open(image_path, "rb") as f:
-            image_bytes = f.read()
+        image_bytes = await asyncio.to_thread(Path(image_path).read_bytes)
     except FileNotFoundError:
         raise FileNotFoundError(f"Bilddatei nicht gefunden: {image_path}") from None
 
@@ -60,8 +61,7 @@ async def embed_multimodal(text: str, image_path: str, api_key: str) -> list[flo
     Ideal für Rezepte mit zugehörigem Bild (höchste semantische Qualität).
     """
     try:
-        with open(image_path, "rb") as f:
-            image_bytes = f.read()
+        image_bytes = await asyncio.to_thread(Path(image_path).read_bytes)
     except FileNotFoundError:
         raise FileNotFoundError(f"Bilddatei nicht gefunden: {image_path}") from None
 

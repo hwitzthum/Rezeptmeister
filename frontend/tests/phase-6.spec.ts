@@ -11,6 +11,7 @@
  */
 
 import { test, expect } from "@playwright/test";
+import { loginAdmin, warteAufSeitenruhe } from "./mobile-helpers";
 import {
   acquireLock,
   holdsLock,
@@ -46,13 +47,6 @@ const RUN_ID = Date.now().toString(36);
 
 // ── Hilfs-Login ───────────────────────────────────────────────────────────────
 
-async function loginAdmin(page: import("@playwright/test").Page) {
-  await page.goto("/auth/anmelden");
-  await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
-  await page.locator("#password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL("/", { timeout: 10_000 });
-}
 
 // ── Hilfs-Rezept-Erstellen ────────────────────────────────────────────────────
 
@@ -217,6 +211,7 @@ test.describe("Phase 6 – Embedding & OCR", () => {
     });
 
     await page.goto("/bilder");
+    await warteAufSeitenruhe(page);
     await page.getByRole("button", { name: `test-${RUN_ID}.png` }).first().click();
     await page.getByRole("button", { name: "OCR starten" }).click();
 

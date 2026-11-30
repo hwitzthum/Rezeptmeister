@@ -17,11 +17,21 @@ updates:
       time: "06:00"
       timezone: Europe/Zurich
     open-pull-requests-limit: 5
+    ignore:
+      # @types/node folgt der Laufzeit (Node 24 auf Vercel und in der CI),
+      # nicht der neuesten Node-Version.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       # Sicherheitskorrekturen in einem PR, unabhängig von der Art des Updates.
       sicherheit:
         applies-to: security-updates
         patterns: ["*"]
+      # vitest und seine Plugins nur gemeinsam heben: @vitest/coverage-v8 5
+      # allein passt nicht zu vitest 4 (PR #89).
+      vitest:
+        applies-to: version-updates
+        patterns: ["vitest", "@vitest/*"]
       # Kleine Updates gebündelt; Major-Updates kommen einzeln, weil sie
       # Code-Anpassungen brauchen können.
       minor-und-patch:

@@ -11,7 +11,6 @@ import json
 import logging
 import re
 import socket
-from typing import Optional
 from urllib.parse import urlparse
 
 import httpx
@@ -225,7 +224,7 @@ _UNIT_CONVERSIONS: dict[str, tuple[float, str]] = {
 
 # ── Hilfsfunktionen ────────────────────────────────────────────────────────────
 
-def _parse_iso_duration(duration: Optional[str]) -> Optional[int]:
+def _parse_iso_duration(duration: str | None) -> int | None:
     """Parst ISO 8601-Dauer wie PT15M, PT1H30M → Minuten."""
     if not duration:
         return None
@@ -237,7 +236,7 @@ def _parse_iso_duration(duration: Optional[str]) -> Optional[int]:
     return hours * 60 + minutes
 
 
-def _parse_yield(value) -> Optional[int]:
+def _parse_yield(value) -> int | None:
     """Extrahiert erste Ganzzahl aus recipeYield (kann String oder Liste sein)."""
     if value is None:
         return None
@@ -322,7 +321,7 @@ def _extract_instruction_text(instructions) -> str:
     return "\n".join(steps)
 
 
-def _extract_image_url(value: object) -> Optional[str]:
+def _extract_image_url(value: object) -> str | None:
     """Extrahiert die erste HTTPS-Bild-URL aus dem JSON-LD image-Feld.
     Unterstützt: String, Liste, ImageObject, Liste von ImageObjects."""
     if isinstance(value, str):
@@ -560,7 +559,7 @@ async def _fetch_page_html(url: str) -> str:
         return response.text
 
 
-def _parse_jsonld(soup: BeautifulSoup) -> Optional[OcrResult]:
+def _parse_jsonld(soup: BeautifulSoup) -> OcrResult | None:
     """Sucht in allen JSON-LD-Blöcken nach einem schema.org/Recipe."""
     for script in soup.find_all("script", type="application/ld+json"):
         try:

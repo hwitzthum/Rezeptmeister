@@ -47,9 +47,8 @@ class TestUnspecifiedAndReservedRanges:
     )
     async def test_unspecified_and_reserved_addresses_are_blocked(self, family, ip):
         fake = _fake_getaddrinfo([(family, ip)])
-        with patch("socket.getaddrinfo", fake):
-            with pytest.raises(ValueError, match="privates/internes Netz"):
-                await _validate_all_ips("angreifer.example")
+        with patch("socket.getaddrinfo", fake), pytest.raises(ValueError, match="privates/internes Netz"):
+            await _validate_all_ips("angreifer.example")
 
 
 class TestIpv4MappedBypass:
@@ -57,23 +56,20 @@ class TestIpv4MappedBypass:
     async def test_ipv4_mapped_metadata_address_is_blocked(self):
         """::ffff:169.254.169.254 (AWS/GCP metadata) muss blockiert werden."""
         fake = _fake_getaddrinfo([(socket.AF_INET6, "::ffff:169.254.169.254")])
-        with patch("socket.getaddrinfo", fake):
-            with pytest.raises(ValueError, match="privates/internes Netz"):
-                await _validate_all_ips("angreifer.example")
+        with patch("socket.getaddrinfo", fake), pytest.raises(ValueError, match="privates/internes Netz"):
+            await _validate_all_ips("angreifer.example")
 
     @pytest.mark.asyncio
     async def test_ipv4_mapped_loopback_is_blocked(self):
         fake = _fake_getaddrinfo([(socket.AF_INET6, "::ffff:127.0.0.1")])
-        with patch("socket.getaddrinfo", fake):
-            with pytest.raises(ValueError, match="privates/internes Netz"):
-                await _validate_all_ips("angreifer.example")
+        with patch("socket.getaddrinfo", fake), pytest.raises(ValueError, match="privates/internes Netz"):
+            await _validate_all_ips("angreifer.example")
 
     @pytest.mark.asyncio
     async def test_ipv4_mapped_private_range_is_blocked(self):
         fake = _fake_getaddrinfo([(socket.AF_INET6, "::ffff:10.0.0.5")])
-        with patch("socket.getaddrinfo", fake):
-            with pytest.raises(ValueError, match="privates/internes Netz"):
-                await _validate_all_ips("angreifer.example")
+        with patch("socket.getaddrinfo", fake), pytest.raises(ValueError, match="privates/internes Netz"):
+            await _validate_all_ips("angreifer.example")
 
     @pytest.mark.asyncio
     async def test_public_ipv6_still_allowed(self):

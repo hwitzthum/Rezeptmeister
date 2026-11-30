@@ -12,6 +12,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
+import { loginAdmin } from "./mobile-helpers";
 import fs from "fs";
 import path from "path";
 
@@ -35,13 +36,6 @@ test.skip(
   "TEST_ADMIN_EMAIL / TEST_ADMIN_PASSWORD fehlen in .env",
 );
 
-async function loginAdmin(page: Page) {
-  await page.goto("/auth/anmelden");
-  await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
-  await page.locator("#password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL("/", { timeout: 15_000 });
-}
 
 /** Wartet, bis ein Service Worker die Seite tatsaechlich steuert. */
 async function waitForController(page: Page) {

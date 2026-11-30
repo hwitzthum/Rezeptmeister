@@ -1,19 +1,19 @@
 import hmac
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from contextlib import asynccontextmanager
 
 from app.config import get_settings
 from app.routers import admin as admin_router
+from app.routers import ai as ai_router
 from app.routers import embed as embed_router
+from app.routers import import_router
 from app.routers import ocr as ocr_router
 from app.routers import search as search_router
-from app.routers import ai as ai_router
-from app.routers import import_router
 from app.routers import web_search as web_search_router
 
 settings = get_settings()

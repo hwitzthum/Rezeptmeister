@@ -15,6 +15,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
+import { loginAdmin, warteAufSeitenruhe } from "./mobile-helpers";
 import fs from "fs";
 import path from "path";
 
@@ -41,13 +42,6 @@ const PHONE = { width: 390, height: 844 };
 
 test.skip(!CREDS_AVAILABLE, "TEST_ADMIN_EMAIL / TEST_ADMIN_PASSWORD fehlen in .env");
 
-async function loginAdmin(page: Page) {
-  await page.goto("/auth/anmelden");
-  await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
-  await page.locator("#password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL("/", { timeout: 15_000 });
-}
 
 async function createRecipeViaApi(
   page: Page,
@@ -157,6 +151,7 @@ test.describe("Phase 20 – Smarte Suche", () => {
 
   async function sucheNach(page: Page, begriff: string) {
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     const feld = page.getByPlaceholder(/such/i).first();
     await feld.fill(begriff);
     // Debounce 250 ms plus Abfrage
@@ -179,6 +174,7 @@ test.describe("Phase 20 – Smarte Suche", () => {
 
   test("schaltet bei beginnender Suche selbst auf Relevanz um", async ({ page }) => {
     await page.goto("/suche");
+    await warteAufSeitenruhe(page);
     const sortierung = page.locator("select").filter({ hasText: "Neueste" }).first();
     await expect(sortierung).toHaveValue("neueste");
     await page.getByPlaceholder(/such/i).first().fill("butterzop");
@@ -242,6 +238,7 @@ test.describe("Phase 20 – Dashboard-Aktionen", () => {
 
   test("die Kachel fuehrt zum Erfassen", async ({ page }) => {
     await page.goto("/");
+    await warteAufSeitenruhe(page);
     await page.getByTestId("quick-action-neu").click();
     await expect(page).toHaveURL(/\/rezepte\/neu/, { timeout: 10_000 });
   });
@@ -285,6 +282,7 @@ test.describe("Phase 20 – KI-Vorschlaege", () => {
     page,
   }) => {
     await page.goto("/vorschlaege");
+    await warteAufSeitenruhe(page);
     await page.getByRole("button", { name: /Vorschläge generieren/i }).click();
 
     await expect(page.getByText(/Warum das passt/)).toBeVisible({ timeout: 10_000 });
@@ -312,6 +310,7 @@ test.describe("Phase 20 – KI-Vorschlaege", () => {
     });
 
     await page.goto("/vorschlaege");
+    await warteAufSeitenruhe(page);
     await page.getByRole("button", { name: /Vorschläge generieren/i }).click();
     await expect(page.getByText(/Warum das passt/)).toBeVisible({ timeout: 10_000 });
 

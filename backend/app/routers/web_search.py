@@ -6,6 +6,7 @@ Hinweis: Gemini unterstützt response_mime_type='application/json' NICHT zusamme
 mit Tools. Daher wird die Antwort aus der Grounding-Metadata extrahiert.
 """
 
+import contextlib
 import logging
 import re
 from urllib.parse import urlparse
@@ -77,7 +78,7 @@ async def search_web(
         )
     except Exception as e:
         logger.error(f"Web-Suche-Fehler: {type(e).__name__}: {e}")
-        raise HTTPException(status_code=502, detail="Web-Suche momentan nicht verfügbar.")
+        raise HTTPException(status_code=502, detail="Web-Suche momentan nicht verfügbar.") from None
 
     def _safe_web_url(url: str) -> str | None:
         """Validates that a URL from search results uses http/https only.
@@ -111,10 +112,8 @@ async def search_web(
                         continue
                     title = getattr(web, "title", "") or safe_url
                     domain = ""
-                    try:
+                    with contextlib.suppress(Exception):
                         domain = urlparse(safe_url).netloc
-                    except Exception:
-                        pass
                     results.append(WebSearchResult(
                         title=title,
                         url=safe_url,
@@ -134,10 +133,8 @@ async def search_web(
                 if not safe_url:
                     continue
                 domain = ""
-                try:
+                with contextlib.suppress(Exception):
                     domain = urlparse(safe_url).netloc
-                except Exception:
-                    pass
                 results.append(WebSearchResult(
                     title=domain,
                     url=safe_url,

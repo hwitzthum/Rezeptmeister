@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import toast from "react-hot-toast";
 import { Button, Modal } from "@/components/ui";
 
@@ -79,15 +79,19 @@ export default function SubstitutionDialog({
     note: string;
   } | null>(null);
 
-  // Bei neuer Zutat von vorn beginnen
-  useEffect(() => {
-    if (open) {
+  // Bei neuer Zutat (oder erneutem Oeffnen) von vorn beginnen. Angepasst
+  // waehrend des Renderns statt in einem Effekt.
+  const resetKey = open ? (target?.name ?? "") : null;
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    if (resetKey !== null) {
       setResult(null);
       setError(null);
       setReasonIdx(0);
       setCustomReason("");
     }
-  }, [open, target?.name]);
+  }
 
   async function ask() {
     if (!target) return;

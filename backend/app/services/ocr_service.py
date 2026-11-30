@@ -5,8 +5,10 @@ Gibt Inhalte immer auf Deutsch (Schweizer Standard) aus und konvertiert
 automatisch in Schweizer Masseinheiten.
 """
 
+import asyncio
 import logging
-from typing import Literal, Optional
+from pathlib import Path
+from typing import Literal
 
 from google.genai import types
 from pydantic import BaseModel, Field, ValidationError
@@ -35,32 +37,37 @@ class OcrError(Exception):
 # ── Ausgabe-Schemas ────────────────────────────────────────────────────────────
 
 class OcrIngredient(BaseModel):
-    amount: Optional[float] = Field(None, description="Menge (numerisch)")
-    unit: Optional[str] = Field(
+    amount: float | None = Field(None, description="Menge (numerisch)")
+    unit: str | None = Field(
         None,
-        description="Masseinheit auf Schweizer Standard: g, kg, ml, dl, l, EL, TL, KL, Msp., Prise, Stk., Bund, Pkg., Scheibe, Dose, Becher, Pfd.",
+        description=(
+            "Masseinheit auf Schweizer Standard: g, kg, ml, dl, l, EL, TL, KL, Msp., Prise, Stk., Bund, Pkg., "
+            "Scheibe, Dose, Becher, Pfd."
+        ),
     )
     name: str = Field(..., description="Name der Zutat auf Deutsch")
-    notes: Optional[str] = Field(None, description="Optionale Zusatzinfos (z.B. 'fein gehackt')")
+    notes: str | None = Field(None, description="Optionale Zusatzinfos (z.B. 'fein gehackt')")
 
 
 class OcrResult(BaseModel):
     title: str = Field(..., description="Rezepttitel auf Deutsch")
-    description: Optional[str] = Field(None, description="Kurze Beschreibung auf Deutsch (1-2 Sätze)")
-    servings: Optional[int] = Field(None, description="Anzahl Portionen")
-    prep_time_minutes: Optional[int] = Field(None, description="Vorbereitungszeit in Minuten")
-    cook_time_minutes: Optional[int] = Field(None, description="Koch-/Backzeit in Minuten")
+    description: str | None = Field(None, description="Kurze Beschreibung auf Deutsch (1-2 Sätze)")
+    servings: int | None = Field(None, description="Anzahl Portionen")
+    prep_time_minutes: int | None = Field(None, description="Vorbereitungszeit in Minuten")
+    cook_time_minutes: int | None = Field(None, description="Koch-/Backzeit in Minuten")
     # Literal statt str: Geminis Structured Output erzwingt damit den
     # Wertebereich selbst. Freie Strings («Einfach», «leicht») scheiterten
     # sonst erst beim Speichern an der Zod-Validierung von POST /api/recipes.
-    difficulty: Optional[Literal["einfach", "mittel", "anspruchsvoll"]] = Field(
+    difficulty: Literal["einfach", "mittel", "anspruchsvoll"] | None = Field(
         None,
         description="Schwierigkeitsgrad: einfach, mittel oder anspruchsvoll",
     )
     ingredients: list[OcrIngredient] = Field(default_factory=list, description="Liste aller Zutaten")
     instructions: str = Field(..., description="Zubereitungsanleitung auf Deutsch")
-    tags: list[str] = Field(default_factory=list, description="Passende Tags auf Deutsch (z.B. 'Vegetarisch', 'Schnell')")
-    image_url: Optional[str] = Field(None, description="Optionale Bild-URL aus JSON-LD")
+    tags: list[str] = Field(
+        default_factory=list, description="Passende Tags auf Deutsch (z.B. 'Vegetarisch', 'Schnell')"
+    )
+    image_url: str | None = Field(None, description="Optionale Bild-URL aus JSON-LD")
     source_type: str = Field(default="image_ocr")
 
 
@@ -99,10 +106,12 @@ REGELN:
 4. ZUTATEN: Trenne Menge, Einheit und Name klar. Falls keine Mengenangabe, lasse amount=null.
 5. ANLEITUNG: Schreibe die Anleitung als fortlaufenden Text oder nummerierte Schritte.
 6. FALLS kein Rezept erkennbar: Gib title="Kein Rezept erkannt" und leere ingredients zurück.
-7. MEHRERE REZEPTE: Falls das Bild mehrere Rezepte enthält, extrahiere JEDES Rezept als separaten Eintrag in der Liste. Jedes Rezept erhält eigenen Titel, Zutaten und Anleitung.
+7. MEHRERE REZEPTE: Falls das Bild mehrere Rezepte enthält, extrahiere JEDES Rezept als \
+separaten Eintrag in der Liste. Jedes Rezept erhält eigenen Titel, Zutaten und Anleitung.
 8. """ + _OWN_WORDS_RULE + """
 
-Extrahiere jetzt ALLE Rezepte aus dem Bild. Falls nur ein Rezept vorhanden ist, gib trotzdem eine Liste mit einem Eintrag zurück:"""
+Extrahiere jetzt ALLE Rezepte aus dem Bild. \
+Falls nur ein Rezept vorhanden ist, gib trotzdem eine Liste mit einem Eintrag zurück:"""
 
 
 _OCR_MULTIPAGE_PROMPT = """Du bist ein Kochbuch-Digitalisierungs-Assistent für die Schweiz.
@@ -200,8 +209,7 @@ async def extract_recipe_from_image(image_path: str, api_key: str) -> OcrResult:
     Gibt immer ein OcrResult zurück (auch bei nicht erkennbaren Inhalten).
     """
     try:
-        with open(image_path, "rb") as f:
-            image_bytes = f.read()
+        image_bytes = await asyncio.to_thread(Path(image_path).read_bytes)
     except FileNotFoundError:
         raise FileNotFoundError(f"Bilddatei nicht gefunden: {image_path}") from None
 
@@ -268,8 +276,7 @@ async def extract_recipes_from_image(image_path: str, api_key: str) -> OcrResult
     Gibt OcrResults mit einer Liste von Rezepten zurück.
     """
     try:
-        with open(image_path, "rb") as f:
-            image_bytes = f.read()
+        image_bytes = await asyncio.to_thread(Path(image_path).read_bytes)
     except FileNotFoundError:
         raise FileNotFoundError(f"Bilddatei nicht gefunden: {image_path}") from None
 
@@ -325,8 +332,7 @@ async def extract_recipes_from_images(image_paths: list[str], api_key: str) -> O
     parts: list[types.Part] = []
     for image_path in image_paths:
         try:
-            with open(image_path, "rb") as f:
-                image_bytes = f.read()
+            image_bytes = await asyncio.to_thread(Path(image_path).read_bytes)
         except FileNotFoundError:
             raise FileNotFoundError(f"Bilddatei nicht gefunden: {image_path}") from None
         parts.append(

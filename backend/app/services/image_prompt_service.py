@@ -89,15 +89,33 @@ GESCHIRR_ALLGEMEIN = [
 # Stichwort in Kategorie oder Titel → passendes Geschirr. Reihenfolge zählt:
 # der erste Treffer gewinnt, deshalb spezifische Begriffe zuerst.
 GESCHIRR_NACH_ART: list[tuple[tuple[str, ...], list[str]]] = [
-    (("suppe", "bouillon", "eintopf", "brühe"), ["tiefe Suppenschüssel", "Steinguttopf mit Kelle", "Suppenschale mit breitem Rand"]),
-    (("wähe", "kuchen", "torte", "tarte", "gugelhopf", "cake"), ["rundes Backblech", "Kuchenplatte auf Fuss", "angeschnitten auf Holzbrett, ein Stück auf Teller"]),
-    (("dessert", "creme", "crème", "glace", "mousse", "pudding", "tiramisu"), ["Dessertglas", "kleine Glasschale", "flacher Dessertteller mit Sauce"]),
+    (
+        ("suppe", "bouillon", "eintopf", "brühe"),
+        ["tiefe Suppenschüssel", "Steinguttopf mit Kelle", "Suppenschale mit breitem Rand"],
+    ),
+    (
+        ("wähe", "kuchen", "torte", "tarte", "gugelhopf", "cake"),
+        ["rundes Backblech", "Kuchenplatte auf Fuss", "angeschnitten auf Holzbrett, ein Stück auf Teller"],
+    ),
+    (
+        ("dessert", "creme", "crème", "glace", "mousse", "pudding", "tiramisu"),
+        ["Dessertglas", "kleine Glasschale", "flacher Dessertteller mit Sauce"],
+    ),
     (("salat",), ["weite Salatschüssel aus Holz", "flache Keramikschale", "grosser weisser Teller"]),
     (("getränk", "drink", "smoothie", "punsch", "sirup"), ["hohes Glas", "Henkelglas", "Karaffe mit Glas daneben"]),
-    (("pasta", "spaghetti", "nudel", "risotto", "curry", "ragout", "gulasch"), ["tiefer Teller", "weite Schüssel", "Pfanne direkt auf dem Tisch"]),
-    (("brot", "zopf", "gipfeli", "brötchen", "focaccia"), ["Holzbrett mit Leinentuch", "Brotkorb", "Gitterrost zum Auskühlen"]),
+    (
+        ("pasta", "spaghetti", "nudel", "risotto", "curry", "ragout", "gulasch"),
+        ["tiefer Teller", "weite Schüssel", "Pfanne direkt auf dem Tisch"],
+    ),
+    (
+        ("brot", "zopf", "gipfeli", "brötchen", "focaccia"),
+        ["Holzbrett mit Leinentuch", "Brotkorb", "Gitterrost zum Auskühlen"],
+    ),
     (("pizza", "flammkuchen"), ["Pizzabrett", "Holzschieber", "Backpapier direkt auf dem Tisch"]),
-    (("frühstück", "müesli", "birchermüesli", "porridge"), ["Frühstücksschale", "Glas mit Schichten", "Schale auf Holztablett"]),
+    (
+        ("frühstück", "müesli", "birchermüesli", "porridge"),
+        ["Frühstücksschale", "Glas mit Schichten", "Schale auf Holztablett"],
+    ),
     (("sandwich", "burger", "wrap", "toast"), ["Holzbrett", "Pergamentpapier in Korb", "Emaille-Teller"]),
 ]
 

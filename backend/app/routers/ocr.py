@@ -97,8 +97,8 @@ async def ocr_extract(
     for image in images:
         try:
             _utils.safe_image_path(image.file_path, upload_dir)
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Ungültiger Dateipfad.")
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail="Ungültiger Dateipfad.") from e
 
     try:
         # AsyncExitStack hält alle Seitenpfade gleichzeitig offen und gibt
@@ -116,17 +116,17 @@ async def ocr_extract(
         # Antwort). Als Objekt, damit der Next.js-Proxy sie von FastAPIs
         # Validierungsfehlern unterscheiden und gezielt durchreichen kann.
         logger.info(f"OCR abgebrochen für {len(images)} Bild(er): {e.code}")
-        raise HTTPException(status_code=422, detail={"code": e.code, "message": e.message})
-    except FileNotFoundError:
+        raise HTTPException(status_code=422, detail={"code": e.code, "message": e.message}) from e
+    except FileNotFoundError as e:
         raise HTTPException(
             status_code=422,
             detail="Bilddatei nicht gefunden. Das Bild wurde möglicherweise gelöscht.",
-        )
+        ) from e
     except httpx.HTTPError as e:
         logger.error(
             f"Bildabruf fehlgeschlagen für {len(images)} Bild(er): {type(e).__name__}"
         )
-        raise HTTPException(status_code=502, detail="Bild konnte nicht geladen werden.")
+        raise HTTPException(status_code=502, detail="Bild konnte nicht geladen werden.") from e
     except HTTPException:
         raise
     except Exception as e:
@@ -135,5 +135,5 @@ async def ocr_extract(
         # sonst als namenloser 502 durch — die Nutzerin sah nur «OCR-Extraktion
         # fehlgeschlagen», und das Log verriet nicht einmal den Statuscode.
         logger.error(f"OCR-Fehler für {len(images)} Bild(er): {type(e).__name__}: {e}")
-        raise _utils.map_gemini_error(e)
+        raise _utils.map_gemini_error(e) from e
     return result

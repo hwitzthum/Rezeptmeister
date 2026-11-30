@@ -11,6 +11,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
+import { loginAdmin, warteAufSeitenruhe } from "./mobile-helpers";
 import { acquireLock, holdsLock, releaseLock, GEMINI_KEY_LOCK } from "./helpers/shared-lock";
 import { callLiveAi } from "./helpers/live-ai";
 import fs from "fs";
@@ -40,13 +41,6 @@ test.skip(
   "TEST_ADMIN_EMAIL / TEST_ADMIN_PASSWORD fehlen in .env",
 );
 
-async function loginAdmin(page: Page) {
-  await page.goto("/auth/anmelden");
-  await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
-  await page.locator("#password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL("/", { timeout: 15_000 });
-}
 
 interface ApiIngredient {
   name: string;
@@ -209,6 +203,7 @@ test.describe("Phase 21.1 – Kochhistorie", () => {
     try {
       // 1. Detailseite: noch nie gekocht → «Heute gekocht»
       await page.goto(`/rezepte/${recipeId}`);
+      await warteAufSeitenruhe(page);
       const summary = page.getByTestId("cook-log-summary");
       await expect(summary).toHaveText("Noch nie gekocht");
       await page.getByTestId("cook-log-today").click();
@@ -245,6 +240,7 @@ test.describe("Phase 21.1 – Kochhistorie", () => {
 
       // 6. Eintrag entfernen
       await page.goto(`/rezepte/${recipeId}`);
+      await warteAufSeitenruhe(page);
       await page.getByTestId("cook-log-remove").first().click();
       await expect(page.getByTestId("cook-log-summary")).toContainText("Gekocht: 2×");
     } finally {
@@ -260,6 +256,7 @@ test.describe("Phase 21.1 – Kochhistorie", () => {
     });
     try {
       await page.goto(`/rezepte/${recipeId}/kochmodus`);
+      await warteAufSeitenruhe(page);
       await page.getByTestId("next-step").click();
       await page.getByRole("dialog").getByRole("button", { name: "Nein" }).click();
       await expect(page).toHaveURL(`/rezepte/${recipeId}`, { timeout: 10_000 });
@@ -425,7 +422,17 @@ test.describe("Phase 21.3 – Backup", () => {
       expect(exported.notes).toHaveLength(1);
       expect(JSON.stringify(backup)).not.toContain("embedding");
 
-      // 2. Dasselbe Backup nochmals einspielen → alles uebersprungen
+      // 2. Dasselbe Rezept nochmals einspielen → uebersprungen. Nur das eigene:
+      // Der Export enthaelt alle Rezepte des geteilten Testkontos, auch die
+      // temporaeren paralleler Specs. Loescht eine davon ihres zwischen Export
+      // und Re-Import, kaeme es hier als "neu" zurueck (gemessen 2026-11-30).
+      const ownOnly = {
+        ...backup,
+        recipes: [exported],
+        collections: [],
+        mealPlans: [],
+        shoppingList: [],
+      };
       const again = await page.evaluate(async (b: unknown) => {
         const res = await fetch("/api/import", {
           method: "POST",
@@ -433,10 +440,10 @@ test.describe("Phase 21.3 – Backup", () => {
           body: JSON.stringify(b),
         });
         return { status: res.status, body: await res.json() };
-      }, backup);
+      }, ownOnly);
       expect(again.status).toBe(201);
       expect(again.body.imported.recipes).toBe(0);
-      expect(again.body.skipped.recipes).toBe(backup.recipes.length);
+      expect(again.body.skipped.recipes).toBe(1);
 
       // 3. Geaenderter Titel → wird als neues Rezept importiert, samt Kochlog/Notiz
       const changedTitle = `${title}-Kopie`;
@@ -558,6 +565,7 @@ test.describe("Phase 21.5 – Ersatz-Assistent", () => {
 
     try {
       await page.goto(`/rezepte/${recipeId}`);
+      await warteAufSeitenruhe(page);
       const buttons = page.getByTestId("substitute-button");
       await expect(buttons).toHaveCount(2);
       await buttons.first().click();
@@ -611,6 +619,7 @@ test.describe("Phase 21.5 – Ersatz-Assistent", () => {
     );
     try {
       await page.goto(`/rezepte/${recipeId}/kochmodus`);
+      await warteAufSeitenruhe(page);
       await page.getByTestId("step-ingredients").getByTestId("substitute-button").click();
       await page.getByTestId("substitution-ask").click();
       await expect(page.getByTestId("substitution-error")).toContainText("Kontingent");

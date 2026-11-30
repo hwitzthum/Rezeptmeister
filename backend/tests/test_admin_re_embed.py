@@ -9,12 +9,11 @@ sie übersprungen. Nur der Gemini-Aufruf ist gemockt.
 
 import uuid
 from types import SimpleNamespace
-
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from tests.conftest import requires_db
+import pytest
 
+from tests.conftest import requires_db
 
 JPEG_BYTES = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
 

@@ -20,7 +20,6 @@ import pytest
 
 from tests.conftest import requires_db
 
-
 VECTOR = [0.1] * 3072
 GEGENVEKTOR = [-0.1] * 3072
 

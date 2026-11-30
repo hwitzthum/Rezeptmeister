@@ -78,7 +78,13 @@ class TestPrompt:
 
     def test_regeln_folgen_den_optionen(self):
         prompt = build_plan_prompt(
-            make_request(vegetarian_min=0, max_minutes_weekday=None, vary_cuisine=False, use_leftovers=True, new_suggestions_max=2)
+            make_request(
+                vegetarian_min=0,
+                max_minutes_weekday=None,
+                vary_cuisine=False,
+                use_leftovers=True,
+                new_suggestions_max=2,
+            )
         )
         assert "Mindestens" not in prompt
         assert "Werktagen" not in prompt

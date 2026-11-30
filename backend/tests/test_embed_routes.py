@@ -10,10 +10,10 @@ Hinweis zum Patching:
 """
 
 import uuid
-import pytest
-
-from httpx import AsyncClient, ASGITransport
 from unittest.mock import patch
+
+import pytest
+from httpx import ASGITransport, AsyncClient
 
 from tests.conftest import TEST_INTERNAL_SECRET
 

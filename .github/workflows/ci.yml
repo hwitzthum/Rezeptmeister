@@ -110,6 +110,10 @@ jobs:
       # --locked: bricht ab, wenn pyproject.toml und uv.lock auseinanderlaufen,
       # statt still neu aufzuloesen.
       - run: uv sync --locked --extra dev
+      # Regeln stehen in pyproject.toml ([tool.ruff]); ruff ist in den
+      # dev-Extras gepinnt, damit lokal und CI dasselbe pruefen.
+      - name: Ruff
+        run: uv run ruff check .
       # Deprecation-Warnungen sind Fehler: sie kuendigen Brueche an.
       - name: pytest
         run: uv run pytest -q -W error::DeprecationWarning -W error::PendingDeprecationWarning

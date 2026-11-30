@@ -12,14 +12,12 @@ inklusive Pfadauflösung über _utils.resolved_image_path.
 import json
 import uuid
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from unittest.mock import AsyncMock, MagicMock, patch
 
 from tests.conftest import TEST_INTERNAL_SECRET, requires_db
-
-
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 

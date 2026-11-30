@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import toast from "react-hot-toast";
 import { relativeDate } from "@/lib/format";
 
@@ -308,22 +308,27 @@ export default function NotesPanel({ recipeId }: { recipeId: string }) {
 
   // ── Load notes ──────────────────────────────────────────────────────────────
 
-  const loadNotes = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/notes/${recipeId}`);
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      setNotes(data.notes);
-    } catch {
-      toast.error("Notizen konnten nicht geladen werden.");
-    } finally {
-      setLoading(false);
-    }
-  }, [recipeId]);
-
   useEffect(() => {
-    void loadNotes();
-  }, [loadNotes]);
+    let ignore = false;
+    fetch(`/api/notes/${recipeId}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error();
+        return (await res.json()) as { notes: Note[] };
+      })
+      .then((data) => {
+        if (!ignore) setNotes(data.notes);
+      })
+      .catch(() => {
+        if (!ignore) toast.error("Notizen konnten nicht geladen werden.");
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    // Wechselt das Rezept, gilt die alte Antwort nicht mehr.
+    return () => {
+      ignore = true;
+    };
+  }, [recipeId]);
 
   // ── Create note ─────────────────────────────────────────────────────────────
 

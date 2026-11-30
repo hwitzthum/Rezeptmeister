@@ -9,6 +9,7 @@
  */
 
 import { test, expect } from "@playwright/test";
+import { loginAdmin } from "./mobile-helpers";
 import fs from "fs";
 import path from "path";
 
@@ -36,13 +37,6 @@ const RUN_ID = Date.now().toString(36);
 
 // -- Hilfs-Login ----------------------------------------------------------
 
-async function loginAdmin(page: import("@playwright/test").Page) {
-  await page.goto("/auth/anmelden");
-  await page.getByLabel(/E-Mail/).fill(ADMIN_EMAIL);
-  await page.locator("#password").fill(ADMIN_PASSWORD);
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL("/", { timeout: 10_000 });
-}
 
 // -- Hilfs-Rezept erstellen -----------------------------------------------
 
