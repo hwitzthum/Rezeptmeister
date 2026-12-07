@@ -99,7 +99,7 @@ jobs:
       REQUIRE_DB: "1"
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
@@ -167,7 +167,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
