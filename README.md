@@ -3,7 +3,7 @@
 **AI-powered recipe management for the Swiss market.**  
 *Bring Your Own Key (BYOK) — your API keys, your data, your privacy.*
 
-[![Next.js 16](https://img.shields.io/badge/Next.js-16.4.6-black?logo=nextdotjs)](https://nextjs.org)
+[![Next.js 16](https://img.shields.io/badge/Next.js-16.5.0-black?logo=nextdotjs)](https://nextjs.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.165+-009485?logo=fastapi)](https://fastapi.tiangolo.com)
 [![PostgreSQL + pgvector](https://img.shields.io/badge/PostgreSQL-16%2Bpgvector-4169E1?logo=postgresql)](https://www.postgresql.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -482,10 +482,10 @@ containers, so nothing wraps into a ragged trailing button on a narrow screen:
 
 | Layer | Technology | Version |
 |-------|------------|--------|
-| **Frontend framework** | Next.js App Router (TypeScript) | 16.4.6 |
+| **Frontend framework** | Next.js App Router (TypeScript) | 16.5.0 |
 | **UI runtime** | React | 19.3.1 |
 | **Styling** | Tailwind CSS | v4 |
-| **Icons** | Lucide React | 1.82.0 |
+| **Icons** | Lucide React | 1.87.0 |
 | **ORM (frontend)** | Drizzle ORM + drizzle-kit | 0.45.4 / 0.31.11 |
 | **Auth** | NextAuth.js v5 (JWT, Credential) | 5.0.0-beta.32 |
 | **DB driver** | postgres (native) | 4.2.0 |
@@ -499,7 +499,7 @@ containers, so nothing wraps into a ragged trailing button on a narrow screen:
 | **ORM (backend)** | SQLAlchemy 2.1 + Alembic (asyncpg) | 2.1.9+ / 1.20.1+ |
 | **Database** | PostgreSQL 16 + pgvector | pg16 |
 | **AI models** | Google Gemini (Embedding 2, Flash, Pro) | latest |
-| **E2E tests** | Playwright | 1.65.1 |
+| **E2E tests** | Playwright | 1.65.2 |
 | **Unit tests** | Vitest (frontend), Pytest (backend) | 5.1.2 / 9.0.3+ |
 
 ---
