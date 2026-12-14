@@ -6,7 +6,7 @@ version = "0.1.0"
 # mehrere ReDoS-/Rekursions-Advisories hat (behoben erst in 3.0.2/4.0.0).
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.165.1",
+    "fastapi>=0.167.0",
     # Pinned explicitly (fastapi itself does not set a floor tight enough to
     # exclude vulnerable releases): starlette <1.0.1 is CVE-2026-48710
     # ("BadHost") — an unvalidated Host header lets request.url.path diverge
@@ -34,7 +34,7 @@ dependencies = [
     # analysis / thumbnailing of user-uploaded and URL-imported images).
     # 13.0.0 fixes all of them.
     "Pillow>=13.0.0",
-    "google-genai>=3.7.0",
+    "google-genai>=3.9.0",
     "beautifulsoup4>=4.15.0",
     # Pinned explicitly: idna is only a transitive dependency (pulled in by
     # httpx/anyio, which perform every outbound HTTPS request this service
@@ -48,13 +48,13 @@ dependencies = [
     # crafted hostname hangs idna.encode() well past two minutes, blocking the
     # single-process asyncio event loop for every concurrent request. 3.15
     # fixes it.
-    "idna>=3.21",
+    "idna>=3.22",
 ]
 
 [project.optional-dependencies]
 dev = [
     # Fest gepinnt: CI und lokal pruefen mit denselben Regeln.
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     # >=9.0.3: CVE-2025-71176 (unsafe tmpdir handling).
     "pytest>=9.0.3",
     "pytest-asyncio>=0.24.0",
