@@ -115,7 +115,7 @@ class VercelProduction(Quiet):
         fake = self.run_sync(self.readable_pulled(), apply=True, write_sensitive=True, allow_enc=True)
         self.assertEqual({n for n, _, _ in fake.adds}, sync.VERCEL_UNREADABLE)
         for name, args, stdin in fake.adds:
-            self.assertEqual(args[3], "production")
+            self.assertEqual(args[3], "--environment=production")
             self.assertIn("--sensitive", args)
             self.assertEqual(stdin, f"wert-{name}")
 
@@ -153,7 +153,7 @@ class VercelPreview(Quiet):
             sync.sync_preview(apply=True, write_sensitive=True)
         self.assertEqual({n for n, _, _ in fake.adds}, set(sync.PREVIEW_VARS))
         for _, args, _ in fake.adds:
-            self.assertEqual(args[3], "preview")
+            self.assertEqual(args[3], "--environment=preview")
             self.assertIn("--sensitive", args)
 
     def test_preview_has_no_backend_or_storage_key(self):
