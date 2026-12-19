@@ -10,6 +10,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   Configuration: "Serverfehler. Bitte versuchen Sie es später erneut.",
   AccessDenied: "Zugang verweigert.",
   Verification: "Verifizierungslink abgelaufen.",
+  RateLimit:
+    "Zu viele Anmeldeversuche. Bitte warten Sie 15 Minuten und versuchen Sie es erneut.",
   Default: "Anmeldung fehlgeschlagen. Bitte versuchen Sie es erneut.",
 };
 
@@ -37,13 +39,20 @@ function LoginForm() {
     setError(null);
     setLoading(true);
 
-    const result = await signIn("credentials", {
-      email: email.toLowerCase().trim(),
-      password,
-      redirect: false,
-    });
-
-    setLoading(false);
+    let result;
+    try {
+      result = await signIn("credentials", {
+        email: email.toLowerCase().trim(),
+        password,
+        redirect: false,
+      });
+    } catch {
+      // Netzwerkabbruch oder Antwort ohne gültiges JSON (z. B. Gateway-Timeout)
+      setError(ERROR_MESSAGES.Default);
+      return;
+    } finally {
+      setLoading(false);
+    }
 
     if (result?.error) {
       setError(ERROR_MESSAGES[result.error] ?? ERROR_MESSAGES.Default);

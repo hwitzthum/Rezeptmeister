@@ -25,4 +25,10 @@ describe("db client", () => {
     expect(postgresMock).toHaveBeenCalledTimes(1);
     expect(postgresMock.mock.calls[0][1].prepare).toBe(false);
   });
+
+  it("begrenzt die Laufzeit jeder Abfrage, damit eine stumme Verbindung nicht ewig hängt", async () => {
+    const { db } = await import("../index");
+    void (db as unknown as { query: unknown }).query;
+    expect(postgresMock.mock.calls[0][1].query_timeout).toBeGreaterThan(0);
+  });
 });

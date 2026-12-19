@@ -90,6 +90,43 @@ test.describe("2.1 – Registrierung & Login", () => {
     );
   });
 
+  test("Rate Limit beim Login: Meldung statt endlosem Ladezustand", async ({
+    page,
+  }) => {
+    await page.route("**/api/auth/callback/credentials**", (route) =>
+      route.fulfill({
+        status: 429,
+        json: { url: "http://localhost:3002/auth/anmelden?error=RateLimit" },
+      }),
+    );
+    await page.goto("/auth/anmelden");
+    await warteAufSeitenruhe(page);
+    await page.getByLabel(/E-Mail/).fill("test@example.com");
+    await page.locator("#password").fill("irgendeinpasswort");
+    await page.getByRole("button", { name: "Anmelden" }).click();
+    await expect(page.locator('[role="alert"].text-red-700')).toContainText(
+      /Zu viele Anmeldeversuche/,
+    );
+    await expect(page.getByRole("button", { name: "Anmelden" })).toBeEnabled();
+  });
+
+  test("Verbindungsabbruch beim Login: Meldung statt endlosem Ladezustand", async ({
+    page,
+  }) => {
+    await page.route("**/api/auth/callback/credentials**", (route) =>
+      route.abort(),
+    );
+    await page.goto("/auth/anmelden");
+    await warteAufSeitenruhe(page);
+    await page.getByLabel(/E-Mail/).fill("test@example.com");
+    await page.locator("#password").fill("irgendeinpasswort");
+    await page.getByRole("button", { name: "Anmelden" }).click();
+    await expect(page.locator('[role="alert"].text-red-700')).toContainText(
+      /Anmeldung fehlgeschlagen/,
+    );
+    await expect(page.getByRole("button", { name: "Anmelden" })).toBeEnabled();
+  });
+
   test("API: Registrierung → 201 status=pending", async ({ request }) => {
     const email = testEmail("reg");
     const res = await registerUser(request, email);

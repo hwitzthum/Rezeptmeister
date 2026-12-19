@@ -55,16 +55,12 @@ export const authConfig: NextAuthConfig = {
           return null;
         }
 
-        // Benutzer in der DB suchen
-        let user;
-        try {
-          user = await db.query.users.findFirst({
-            where: eq(users.email, credentials.email.toLowerCase().trim()),
-          });
-        } catch {
-          // DB nicht erreichbar – kein Crash, nur null zurückgeben
-          return null;
-        }
+        // Benutzer in der DB suchen. Ein DB-Fehler wird bewusst nicht
+        // abgefangen: NextAuth meldet ihn als "Configuration" (Serverfehler).
+        // null hiesse "Ungültige E-Mail oder Passwort".
+        const user = await db.query.users.findFirst({
+          where: eq(users.email, credentials.email.toLowerCase().trim()),
+        });
 
         // Always run bcrypt even when the user is not found or not approved.
         // Skipping it creates a timing oracle: an attacker who observes the fast

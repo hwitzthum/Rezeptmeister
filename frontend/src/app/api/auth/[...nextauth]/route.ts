@@ -17,8 +17,13 @@ async function POST(request: NextRequest) {
 
   const rl = await checkRateLimitDistributed(key, AUTH_LIMIT);
   if (!rl.allowed) {
+    // signIn() im Browser liest den Fehlercode aus `url` (wie bei jeder
+    // NextAuth-Antwort) und wirft, wenn das Feld fehlt.
     return NextResponse.json(
-      { error: "Zu viele Anmeldeversuche. Bitte warten Sie einen Moment." },
+      {
+        error: "Zu viele Anmeldeversuche. Bitte warten Sie einen Moment.",
+        url: new URL("/auth/anmelden?error=RateLimit", request.nextUrl).href,
+      },
       {
         status: 429,
         headers: {
