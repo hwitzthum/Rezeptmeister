@@ -14,7 +14,7 @@
 
 Rezeptmeister is a full-stack recipe management app tailored for Swiss home cooks. It features AI-powered search, OCR recipe import, meal planning, offline mode, and a full cooking assistant — all powered by the API keys you provide. Keys are encrypted at rest and never sent to the browser.
 
-All 21 implementation phases are complete with Playwright E2E, Vitest unit, and Pytest integration test coverage.
+All 22 implementation phases are complete with Playwright E2E, Vitest unit, and Pytest integration test coverage.
 
 ---
 
@@ -272,6 +272,18 @@ Built-in Swiss-unit converter with ingredient-aware density (1 cup flour = 125 g
 - AI daily suggestion (if API key is set)
 - Shopping list summary and weekly plan preview widgets
 - Quick actions: new recipe, image upload, URL import
+
+### Wishes & Problem Reports
+
+Signed-in users report wishes and problems at `/wuensche` (sidebar, or *Mehr* on phones). Each report becomes an issue in this **public** GitHub repository; no GitHub account is needed.
+
+- The issue contains the title, the description, the device type and the app version — never the user's name or e-mail. The form says that the text becomes public.
+- User text is reduced to plain text: invisible Unicode characters are removed, no images, hidden HTML comments or links with a disguised target (bare URLs stay clickable), and `@mentions` and `#references` have no effect.
+- Every issue gets the neutral label `wunsch`. It does **not** start the factory; that needs the label `ready`, set by hand after reading the issue.
+- The list on the same page shows the 100 newest issues labelled `wunsch`, from all users: open = «Offen», closed as completed = «Umgesetzt», closed as not planned or duplicate = «Nicht geplant». Add the label to any other issue to show it there too.
+- If sending fails, the text stays in the form. Limit: 5 reports / 15 min per IP.
+
+Requires `GITHUB_ISSUES_TOKEN` (see [Environment Variables](#environment-variables)); without it the page says that reports cannot be sent.
 
 ### PWA & Offline Mode
 
@@ -614,6 +626,7 @@ There are three `.env` locations, each for a different runtime. Merging them int
 | `CRON_SECRET` | Bearer secret for the Vercel cron `/api/cron/keepalive` (`frontend/vercel.json`, every 10 min). The route rejects all calls when unset. | `openssl rand -hex 32` |
 | `UPSTASH_REDIS_REST_URL` | *(Optional)* Upstash Redis REST URL for distributed rate limiting. Omit locally to use the in-memory limiter. | Upstash console, or the Vercel integration |
 | `UPSTASH_REDIS_REST_TOKEN` | *(Optional)* Upstash Redis REST token, paired with the URL above. | Upstash console, or the Vercel integration |
+| `GITHUB_ISSUES_TOKEN` | *(Optional)* Creates and lists the issues behind `/wuensche`. Issues appear under the token owner's account. Playwright blanks it so that no test run creates a real issue. | GitHub → Settings → Developer settings → Fine-grained tokens: *Only select repositories* → this repo, permission *Issues: Read and write*, nothing else |
 | `GEMINI_TEST_KEY` | *(Optional)* Gemini API key used only during live E2E tests. Never used in the running app. | Gemini API key from Google AI Studio |
 | `TEST_ADMIN_EMAIL` | *(Optional)* Admin email injected into Playwright tests | `test-admin@example.com` |
 | `TEST_ADMIN_PASSWORD` | *(Optional)* Admin password injected into Playwright tests | A strong test password — never a real production credential |
@@ -705,7 +718,7 @@ What it does and does not do:
 - Values reach the script only as environment variables of an `op run --environment …` subprocess. It prints variable names with a status (`gleich`, `neu`, `geaendert`, …) and never values.
 - Only variables on a fixed allowlist per target are written. `RENDER_API_KEY` stays in 1Password. The `UPSTASH_REDIS_*` variables are managed by the Vercel/Upstash integration and are deliberately not part of 1Password.
 - The `vercel` target writes the **Production** target only. Preview has its own target, see below.
-- **Sensitive Vercel variables cannot be read back** (`vercel env pull` returns an identical placeholder for all of them). `ENCRYPTION_KEY`, `NEXTAUTH_SECRET`, `CRON_SECRET`, `INTERNAL_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` are therefore shown as `nicht lesbar` and written only with `--write-sensitive`, again as sensitive. **Never seed 1Password from `vercel env pull`**: it would store the placeholder instead of the real secret.
+- **Sensitive Vercel variables cannot be read back** (`vercel env pull` returns an identical placeholder for all of them). `ENCRYPTION_KEY`, `NEXTAUTH_SECRET`, `CRON_SECRET`, `INTERNAL_SECRET`, `SUPABASE_SERVICE_ROLE_KEY` and `GITHUB_ISSUES_TOKEN` are therefore shown as `nicht lesbar` and written only with `--write-sensitive`, again as sensitive. **Never seed 1Password from `vercel env pull`**: it would store the placeholder instead of the real secret.
 - `ENCRYPTION_KEY` is written only with `--allow-encryption-key`. Changing it makes every stored user API key undecryptable; users must re-enter their Gemini key, and the old `api_key_encrypted` values should be cleared so the app reports "no key stored" instead of a decryption error.
 - The script aborts if `DEBUG` is true while `ENVIRONMENT=production` (the backend would refuse to start).
 - It does not deploy. After a sync, redeploy Vercel (`vercel redeploy <production-url>`) and trigger a Render deploy, otherwise the running services keep their old values.
@@ -725,6 +738,7 @@ Preview deployments must never touch production data. They run with their own Ne
 | `DATABASE_URL` | Neon pooled endpoint (the app uses `prepare: false`, so the pooler is fine) |
 | `NEXTAUTH_SECRET`, `ENCRYPTION_KEY`, `INTERNAL_SECRET` | own values, different from production (the script aborts if `INTERNAL_SECRET` equals production) |
 | `BACKEND_URL`, `SUPABASE_SERVICE_ROLE_KEY` | **not set** — AI features answer 503 and image upload does not work in Preview |
+| `GITHUB_ISSUES_TOKEN` | **not set** — `/wuensche` answers 503, so Preview cannot create public issues |
 | `SUPABASE_URL` | still set, because `env-check.ts` requires it when `NODE_ENV=production`; harmless without the service-role key |
 
 `scripts/sync-prod-env.sh preview --apply --write-sensitive` writes the four variables (all sensitive). The script refuses a `DATABASE_URL` that points to Supabase. `PREVIEW_ADMIN_EMAIL` and `PREVIEW_ADMIN_PASSWORD` in the same Environment are only used to create the one admin user of the Preview database; Preview has no seed users.
@@ -757,7 +771,7 @@ Frontend shows only the last 4 characters (`sk-...abc1`). The plaintext key neve
 
 Two layers, both configured in `frontend/src/lib/rate-limit.ts`:
 
-- **Distributed (Redis-backed)** limiting on every API route via [Upstash](https://upstash.com) (`@upstash/ratelimit`, sliding window) — **100 requests / 15 min per IP** by default, stricter on `/api/auth/*` (**10 / 15 min**, brute-force protection) and `/api/ai/*` (Gemini quota protection). On Vercel's serverless platform an in-memory store would be per-instance and bypassable by spreading requests across cold-start containers; the Redis limiter enforces the limit **across all instances**.
+- **Distributed (Redis-backed)** limiting on every API route via [Upstash](https://upstash.com) (`@upstash/ratelimit`, sliding window) — **100 requests / 15 min per IP** by default, stricter on `/api/auth/*` (**10 / 15 min**, brute-force protection) `/api/ai/*` (Gemini quota protection) and `POST /api/wuensche` (**5 / 15 min**, each call creates a public issue). On Vercel's serverless platform an in-memory store would be per-instance and bypassable by spreading requests across cold-start containers; the Redis limiter enforces the limit **across all instances**.
 - **In-memory fixed window** as the fallback when Upstash is not configured — outside production only (local development, CI); in production missing Upstash credentials throw (fail closed). Same limits; sufficient for single-instance / self-hosted deployments.
 - A blocked request gets `429` with `Retry-After` set to the seconds until the window frees up again (computed per request). Successful responses carry no rate-limit headers.
 
@@ -851,7 +865,7 @@ Tests skip gracefully when the DB is unavailable (`pytest.mark.skipif` on connec
 
 ### Layer 3 — E2E Tests (Playwright)
 
-Full user journeys across all 21 phases, plus a device suite for the mobile experience (Phase 19).
+Full user journeys across all 22 phases, plus a device suite for the mobile experience (Phase 19).
 
 ```bash
 cd frontend
@@ -890,6 +904,7 @@ registration, caching and the offline fallback are covered by `phase-17` in the 
 | `tests/phase-20.spec.ts` | Dashboard home button on phones, prefix/ingredient search, equal-width action tiles, suggestion cards with reasoning and ingredient chips |
 | `tests/phase-20-update.spec.ts` | "New app version" notice: running Service Worker, changed `sw.js`, update check, takeover |
 | `tests/phase-21.spec.ts` | URL-import save bugfix, cook history, ingredients per step, backup/restore, substitution assistant, AI week planner (bulk endpoint, stubbed dialog flow, live Gemini test) |
+| `tests/phase-22.spec.ts` | Wishes: form, status list, send and load errors (API stubbed, never creates an issue) |
 | `tests/mobile-navigation.spec.ts` | Every area reachable by tapping (tab bar → *Mehr*, sidebar on tablet); per-page overflow, tap-target and font-size audit |
 | `tests/mobile-erfassen.spec.ts` | `[+]` sheet → all three capture routes; two photos → **one** OCR call with two `imageIds` |
 | `tests/mobile-import.spec.ts` | Share target (`?url=`, `?text=`), manifest wiring, address surviving the login redirect |
@@ -978,6 +993,7 @@ In local development, the backend falls back to local filesystem (`uploads/`) wh
 | `ENCRYPTION_KEY` | Generated with `openssl rand -hex 32` |
 | `INTERNAL_SECRET` | Generated with `openssl rand -hex 32` (must match Render) |
 | `CRON_SECRET` | Generated with `openssl rand -hex 32` — required by the Vercel cron `/api/cron/keepalive` |
+| `GITHUB_ISSUES_TOKEN` | Fine-grained GitHub token for `/wuensche`, see [`frontend/.env.local`](#frontendenvlocal) |
 | `SUPABASE_URL` | `https://<ref>.supabase.co` |
 | `SUPABASE_SERVICE_ROLE_KEY` | From Supabase Dashboard → Settings → API |
 | `UPSTASH_REDIS_KV_REST_API_URL` | Auto-provisioned by the Vercel **Upstash for Redis** Marketplace integration — REST endpoint for distributed rate limiting |
@@ -1204,6 +1220,11 @@ psql postgresql://rezeptmeister:localdev@localhost:5434/rezeptmeister -c "SELECT
 - The error's `code` tells which case it is (`no_api_key`, `api_key_unreadable`, `invalid_key`, see [AI Features](#ai-features))
 - Verify the key is valid in Google AI Studio
 - Check the `users` table has a non-null `api_key_encrypted` for your user
+
+### "Wishes cannot be sent or loaded"
+
+- «… zurzeit nicht übermittelt werden» (503): `GITHUB_ISSUES_TOKEN` is not set
+- «… konnte nicht gesendet werden» / «… nicht geladen werden» (502): GitHub rejected the call. The server log shows the status: `HTTP 401` = token expired or revoked, `HTTP 403`/`404` = permission or repository missing on the token
 
 ### "Embedding service returns 401"
 

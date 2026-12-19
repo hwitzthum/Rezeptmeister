@@ -33,6 +33,7 @@ VERCEL_VARS = [
     "SUPABASE_URL",
     "SUPABASE_SERVICE_ROLE_KEY",
     "CRON_SECRET",
+    "GITHUB_ISSUES_TOKEN",
 ]
 # Bei Vercel als sensitive gespeichert: Der Wert ist nicht auslesbar (env pull liefert
 # einen Platzhalter), ein Vergleich ist also unmoeglich. Geschrieben wird nur mit
@@ -43,6 +44,7 @@ VERCEL_UNREADABLE = {
     "CRON_SECRET",
     "INTERNAL_SECRET",
     "SUPABASE_SERVICE_ROLE_KEY",
+    "GITHUB_ISSUES_TOKEN",
 }
 # Preview-Deployments laufen mit einer eigenen Datenbank (Neon) und eigenen Secrets.
 # Alle sensitive, also nicht lesbar. BACKEND_URL und SUPABASE_SERVICE_ROLE_KEY gibt

@@ -66,6 +66,12 @@ export const AI_LIMIT: RateLimitConfig = {
   max: 20,
 };
 
+/** Wünsche: jeder Aufruf legt ein öffentliches GitHub-Issue an. */
+export const WUNSCH_LIMIT: RateLimitConfig = {
+  windowMs: 15 * 60 * 1_000,
+  max: 5,
+};
+
 /**
  * Image-serving endpoint: 600 requests per 5 minutes (120/min).
  * Generous enough for legitimate image-heavy browsing (many thumbnails per

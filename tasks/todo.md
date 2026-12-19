@@ -566,6 +566,22 @@
 
 ---
 
+## Phase 22 – Wünsche als GitHub-Issues
+
+**Ziel:** Die Nutzerin meldet Wünsche und Probleme direkt in der App; sie landen als Issue mit Label `wunsch` im öffentlichen Repo.
+**Branch:** `feat/wuensche-github-issues`. **Entscheid:** persönlicher Fine-grained-Token statt GitHub App, keine eigene Tabelle (Status kommt aus GitHub).
+
+- [x] **22.1** `lib/wuensche/`: Schema, Issue-Aufbau (ohne Name/E-Mail, Nutzertext als reiner Text), Status aus `state_reason`
+- [x] **22.2** `GET/POST /api/wuensche`: Anmeldung, Zod, `WUNSCH_LIMIT` 5/15 min, 503 ohne Token, 502 bei GitHub-Fehlern
+- [x] **22.3** Seite `/wuensche` mit Formular und Statusliste; Eintrag in `nav-items.tsx` (Sidebar und «Mehr»)
+- [x] **22.4** `GITHUB_ISSUES_TOKEN` im Sync-Skript (sensitive), in README und CLAUDE.md; in Playwright geleert
+- [x] **22.5** Tests: Unit + Route (Vitest), `phase-22.spec.ts`, `mobile-navigation.spec.ts`
+- [x] **22.6** Token anlegen und in 1Password ablegen (Dev und Prod), `.env.example` ergänzen
+- [x] **22.7** Abnahme mit einem echten Testwunsch (Issue #108): Label gesetzt, Factory übersprungen, Status «Nicht geplant» in der App
+- [x] **22.8** Token in Vercel (Production), Freigabe für Commit/Merge erteilt
+
+---
+
 ## Querschnittsthemen (begleitend durch alle Phasen)
 
 - [x] Alle UI-Texte durchgehend Deutsch (Schweizer Schreibweisen: "ss" statt "ß")

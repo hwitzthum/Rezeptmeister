@@ -127,6 +127,9 @@ export default defineConfig({
       // fails with ERR_CONNECTION_REFUSED. Align the auth origin with the test
       // port so redirects stay same-origin and reachable.
       NEXTAUTH_URL: "http://localhost:3002",
+      // Leer, damit kein Testlauf je ein echtes Issue im oeffentlichen Repo
+      // anlegt, auch wenn .env.local einen Token enthaelt.
+      GITHUB_ISSUES_TOKEN: "",
     },
   },
 });

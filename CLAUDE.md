@@ -158,6 +158,7 @@ UPLOAD_DIR=./uploads
 ENCRYPTION_KEY=<32-byte-hex-key>
 INTERNAL_SECRET=<random-secret>
 CRON_SECRET=<random-secret>          # Vercel cron /api/cron/keepalive
+GITHUB_ISSUES_TOKEN=<optional>       # /wuensche → GitHub-Issues (fine-grained, nur Issues: Read and write)
 UPSTASH_REDIS_REST_URL=<optional>    # distributed rate limiting; required in production (or UPSTASH_REDIS_KV_REST_API_*)
 UPSTASH_REDIS_REST_TOKEN=<optional>
 # Produktion: Supabase Storage

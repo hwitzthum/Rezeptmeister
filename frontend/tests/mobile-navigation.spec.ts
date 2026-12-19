@@ -42,6 +42,7 @@ const MEHR_TARGETS = [
   { testId: "mehr-link-vorschlaege", url: "/vorschlaege" },
   { testId: "mehr-link-sammlungen", url: "/sammlungen" },
   { testId: "mehr-link-werkzeuge", url: "/werkzeuge" },
+  { testId: "mehr-link-wuensche", url: "/wuensche" },
   { testId: "mehr-link-einstellungen", url: "/einstellungen" },
   { testId: "mehr-link-admin", url: "/admin" },
 ];
@@ -58,6 +59,7 @@ const SIDEBAR_TARGETS = [
   { label: "Vorschläge", url: "/vorschlaege" },
   { label: "Sammlungen", url: "/sammlungen" },
   { label: "Werkzeuge", url: "/werkzeuge" },
+  { label: "Wünsche", url: "/wuensche" },
   { label: "Einstellungen", url: "/einstellungen" },
   { label: "Admin", url: "/admin" },
 ];
@@ -76,6 +78,7 @@ const STATIC_ROUTES = [
   "/bilder",
   "/vorschlaege",
   "/werkzeuge",
+  "/wuensche",
   "/einstellungen",
   "/mehr",
   "/admin",
@@ -296,6 +299,7 @@ test.describe("C1.2 — Rueckweg aufs Dashboard (Phase 20)", () => {
     "/bilder",
     "/vorschlaege",
     "/werkzeuge",
+    "/wuensche",
     "/einstellungen",
     "/mehr",
   ];
