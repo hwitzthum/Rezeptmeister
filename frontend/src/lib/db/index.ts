@@ -29,6 +29,12 @@ function getDb() {
   // Transaktion antwortet Postgres auf das COMMIT mit ROLLBACK. Bis
   // postgres.js 3 blieb das still (Route meldet 201, Zeile existiert nie);
   // ab Version 4 schlägt die Transaktion mit TRANSACTION_ROLLED_BACK fehl.
+  // max_pipeline: 1 — ebenfalls Pflicht am Pooler. Sind alle Verbindungen
+  // belegt, schickt postgres.js 4 weitere Abfragen auf eine laufende
+  // Verbindung; Supavisor vor 2.10 beantwortet sie nie. Das Dashboard hing so
+  // nach dem Login bis zum 300-Sekunden-Timeout von Vercel.
+  // query_timeout — verstummt eine Verbindung trotzdem, schlägt die Abfrage
+  // nach 15 s fehl und der Pool verbindet neu, statt minutenlang zu warten.
   const client =
     globalForDb.pgClient ??
     postgres(url, {
@@ -36,6 +42,8 @@ function getDb() {
       idle_timeout: 30,
       connect_timeout: 10,
       prepare: false,
+      max_pipeline: 1,
+      query_timeout: 15,
     });
   globalForDb.pgClient = client;
 
