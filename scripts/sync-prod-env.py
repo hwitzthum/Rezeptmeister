@@ -141,7 +141,7 @@ def sync_vercel(apply: bool, allow_enc: bool, write_sensitive: bool) -> None:
         return
     for name in changed:
         flag = ["--sensitive"] if name in VERCEL_UNREADABLE else []
-        res = vercel(["env", "add", name, "production", "--force", "--yes", *flag], stdin=desired[name])
+        res = vercel(["env", "add", name, "--environment=production", "--force", "--yes", *flag], stdin=desired[name])
         if res.returncode != 0:
             sys.exit(f"vercel env add {name} fehlgeschlagen:\n{res.stderr.strip()}")
         print(f"  geschrieben: {name}")
@@ -158,7 +158,7 @@ def sync_preview(apply: bool, write_sensitive: bool) -> None:
     if not (apply and write_sensitive):
         return
     for name in desired:
-        res = vercel(["env", "add", name, "preview", "--force", "--yes", "--sensitive"], stdin=desired[name])
+        res = vercel(["env", "add", name, "--environment=preview", "--force", "--yes", "--sensitive"], stdin=desired[name])
         if res.returncode != 0:
             sys.exit(f"vercel env add {name} (preview) fehlgeschlagen:\n{res.stderr.strip()}")
         print(f"  geschrieben: {name}")
