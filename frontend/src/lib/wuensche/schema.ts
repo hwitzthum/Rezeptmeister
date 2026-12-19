@@ -1,0 +1,28 @@
+import { z } from "zod";
+
+/** Eingabe des Wunschformulars — gilt im Formular und in der API-Route. */
+export const wunschSchema = z.object({
+  art: z.enum(["wunsch", "problem"]),
+  titel: z
+    .string()
+    .trim()
+    .min(3, "Bitte einen Titel mit mindestens 3 Zeichen eingeben.")
+    .max(100, "Der Titel darf höchstens 100 Zeichen lang sein."),
+  text: z
+    .string()
+    .trim()
+    .min(1, "Bitte kurz beschreiben, worum es geht.")
+    .max(5000, "Die Beschreibung darf höchstens 5000 Zeichen lang sein."),
+});
+
+export type WunschEingabe = z.infer<typeof wunschSchema>;
+export type WunschArt = WunschEingabe["art"];
+export type WunschStatus = "offen" | "umgesetzt" | "nicht_geplant";
+
+export interface Wunsch {
+  nummer: number;
+  art: WunschArt;
+  titel: string;
+  status: WunschStatus;
+  erstelltAm: string;
+}

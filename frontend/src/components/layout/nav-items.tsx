@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { Lightbulb, Sparkles } from "lucide-react";
 
 /**
  * Einzige Quelle der Wahrheit für alle drei Navigationen:
@@ -149,6 +149,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: "/sammlungen",    label: "Sammlungen",    icon: <FolderIcon /> },
       { href: "/werkzeuge",     label: "Werkzeuge",     icon: <WrenchIcon /> },
+      { href: "/wuensche",      label: "Wünsche",       icon: <Lightbulb className="w-5 h-5" /> },
       { href: "/einstellungen", label: "Einstellungen", icon: <SettingsIcon /> },
       { href: "/admin",         label: "Admin",         icon: <ShieldIcon />, adminOnly: true },
     ],
