@@ -108,7 +108,7 @@ test.describe("Phase 18 – Full Journey E2E", () => {
     await userRow.locator('[title="Freigeben"]').click();
 
     // Toast confirms
-    await expect(page.getByRole("status")).toContainText(/aktualisiert/i, {
+    await expect(page.getByRole("status").filter({ hasText: /aktualisiert/i })).toBeVisible({
       timeout: 8_000,
     });
   });

@@ -266,7 +266,7 @@ test.describe("2.2 – Admin-Dashboard", () => {
     await approveBtn.click();
 
     // Toast confirms action
-    await expect(page.getByRole("status")).toContainText(/aktualisiert/i, {
+    await expect(page.getByRole("status").filter({ hasText: /aktualisiert/i })).toBeVisible({
       timeout: 8_000,
     });
 
@@ -300,7 +300,7 @@ test.describe("2.2 – Admin-Dashboard", () => {
     const userRow = page.locator("tr").filter({ hasText: email });
     await expect(userRow).toBeVisible({ timeout: 8_000 });
     await userRow.locator('[title="Ablehnen"]').click();
-    await expect(page.getByRole("status")).toContainText(/aktualisiert/i, {
+    await expect(page.getByRole("status").filter({ hasText: /aktualisiert/i })).toBeVisible({
       timeout: 8_000,
     });
   });
@@ -396,7 +396,7 @@ test.describe("2.3 – BYOK API-Schlüssel-Verwaltung", () => {
     await page.getByRole("button", { name: /Schlüssel speichern/ }).click();
 
     // Success feedback (role="status" in the form)
-    await expect(page.getByRole("status")).toContainText(/gespeichert/i, {
+    await expect(page.getByRole("status").filter({ hasText: /gespeichert/i })).toBeVisible({
       timeout: 8_000,
     });
   });
