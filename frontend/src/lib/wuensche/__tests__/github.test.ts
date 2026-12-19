@@ -116,6 +116,30 @@ describe("alsWunsch", () => {
 });
 
 describe("wunschSchema", () => {
+  it("entfernt unsichtbare Zeichen aus Titel und Text", () => {
+    // Tag-Zeichen (ASCII-Schmuggel), Bidi-Steuerung, Zero-Width, Variation
+    // Selector, Private Use, Escape
+    const unsichtbar = String.fromCodePoint(
+      0xe0041, 0xe0042, 0x202e, 0x2066, 0x200b, 0x200d, 0xfe0f, 0xe0100,
+      0xe000, 0x1b,
+    );
+    expect(
+      wunschSchema.parse({
+        art: "wunsch",
+        titel: `Vorrats${unsichtbar}liste`,
+        text: `Erste Zeile${unsichtbar}\n\tZweite – «schön» 🍅`,
+      }),
+    ).toEqual({
+      art: "wunsch",
+      titel: "Vorratsliste",
+      text: "Erste Zeile\n\tZweite – «schön» 🍅",
+    });
+    expect(
+      wunschSchema.safeParse({ art: "wunsch", titel: unsichtbar, text: "x" })
+        .success,
+    ).toBe(false);
+  });
+
   it("weist Leerraum, zu lange Eingaben und unbekannte Arten ab", () => {
     const gut = { art: "wunsch", titel: "Vorratsliste", text: "Bitte." };
     expect(wunschSchema.safeParse(gut).success).toBe(true);

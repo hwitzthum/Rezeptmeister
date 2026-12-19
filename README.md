@@ -278,7 +278,7 @@ Built-in Swiss-unit converter with ingredient-aware density (1 cup flour = 125 g
 Signed-in users report wishes and problems at `/wuensche` (sidebar, or *Mehr* on phones). Each report becomes an issue in this **public** GitHub repository; no GitHub account is needed.
 
 - The issue contains the title, the description, the device type and the app version — never the user's name or e-mail. The form says that the text becomes public.
-- User text is escaped to plain text: no images, hidden HTML comments or links with a disguised target (bare URLs stay clickable), and `@mentions` and `#references` have no effect.
+- User text is reduced to plain text: invisible Unicode characters are removed, no images, hidden HTML comments or links with a disguised target (bare URLs stay clickable), and `@mentions` and `#references` have no effect.
 - Every issue gets the neutral label `wunsch`. It does **not** start the factory; that needs the label `ready`, set by hand after reading the issue.
 - The list on the same page shows the 100 newest issues labelled `wunsch`, from all users: open = «Offen», closed as completed = «Umgesetzt», closed as not planned or duplicate = «Nicht geplant». Add the label to any other issue to show it there too.
 - If sending fails, the text stays in the form. Limit: 5 reports / 15 min per IP.
