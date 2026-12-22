@@ -4,6 +4,7 @@ import { useState, Suspense } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { safeCallbackUrl } from "@/lib/callback-url";
 
 const ERROR_MESSAGES: Record<string, string> = {
   CredentialsSignin: "Ungültige E-Mail oder Passwort.",
@@ -18,12 +19,8 @@ const ERROR_MESSAGES: Record<string, string> = {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const rawCallbackUrl = searchParams.get("callbackUrl") ?? "/";
   // Reject external redirects: only allow same-origin relative paths
-  const callbackUrl =
-    rawCallbackUrl.startsWith("/") && !rawCallbackUrl.startsWith("//")
-      ? rawCallbackUrl
-      : "/";
+  const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"));
   const urlError = searchParams.get("error");
 
   const [email, setEmail] = useState("");

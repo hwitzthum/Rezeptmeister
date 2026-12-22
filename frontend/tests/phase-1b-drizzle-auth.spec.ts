@@ -111,6 +111,31 @@ test.describe("Phase 1.2 – Middleware Route-Schutz", () => {
     expect(url.searchParams.has("callbackUrl")).toBe(true);
   });
 
+  for (const ziel of ["/\\evil.example/", "/\t/evil.example/"]) {
+    test(`Login leitet nicht auf fremden Host weiter: ${JSON.stringify(ziel)}`, async ({
+      page,
+    }) => {
+      const fremdeAufrufe: string[] = [];
+      await page.route(/^https?:\/\/evil\.example\//, (route) => {
+        fremdeAufrufe.push(route.request().url());
+        return route.fulfill({ body: "fremd" });
+      });
+      // Erfolgreiche Anmeldung vortäuschen; geprüft wird nur das Ziel danach.
+      await page.route("**/api/auth/callback/credentials*", (route) =>
+        route.fulfill({ json: { url: "http://localhost:3002/" } }),
+      );
+
+      await page.goto(`/auth/anmelden?callbackUrl=${encodeURIComponent(ziel)}`);
+      await page.locator('input[type="email"]').fill("test@example.com");
+      await page.locator('input[type="password"]').fill("passwort1");
+      await page.locator('button[type="submit"]').click();
+
+      // Ohne echte Sitzung schickt die Middleware "/" zurück zum Login.
+      await expect(page).toHaveURL("/auth/anmelden?callbackUrl=%2F");
+      expect(fremdeAufrufe).toEqual([]);
+    });
+  }
+
   test("GET /auth/anmelden ist ohne Login erreichbar (kein Redirect-Loop)", async ({
     page,
   }) => {
