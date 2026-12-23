@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
+import { DUMMY_PASSWORD_HASH } from "@/lib/auth";
 import type { NextAuthConfig } from "next-auth";
 
 declare module "next-auth" {
@@ -66,11 +67,9 @@ export const authConfig: NextAuthConfig = {
         // Skipping it creates a timing oracle: an attacker who observes the fast
         // "no bcrypt" path can distinguish "email unknown" from "email known but
         // not approved", or "approved" from "pending/rejected", purely by latency.
-        const dummyHash =
-          "$2b$12$invalid.hash.for.timing.normalization.xxxxxxxxxxxxxxxxxxxxxx";
         const valid = await bcrypt.compare(
           credentials.password,
-          user?.passwordHash ?? dummyHash,
+          user?.passwordHash ?? DUMMY_PASSWORD_HASH,
         );
 
         if (!user || !user.passwordHash || !valid) return null;

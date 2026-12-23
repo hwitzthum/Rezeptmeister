@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
+import bcrypt from "bcryptjs";
 
 const findFirst = vi.fn();
 const limit = vi.fn();
@@ -40,5 +41,21 @@ describe("Login-Route", () => {
     await expect(
       provider.options.authorize({ email: "a@b.ch", password: "geheim" }),
     ).rejects.toThrow("QUERY_TIMEOUT");
+  });
+
+  it("rechnet bei unbekannter E-Mail einen vollen bcrypt-Vergleich", async () => {
+    findFirst.mockResolvedValue(undefined);
+    const compare = vi.spyOn(bcrypt, "compare");
+    const { authConfig } = await import("@/auth");
+    const provider = authConfig.providers[0] as unknown as {
+      options: { authorize: (c: object) => Promise<unknown> };
+    };
+    await expect(
+      provider.options.authorize({ email: "a@b.ch", password: "geheim" }),
+    ).resolves.toBeNull();
+    // Bei einer anderen Länge als 60 kehrt compare() ohne Berechnung zurück.
+    const hash = compare.mock.calls[0][1];
+    expect(hash).toHaveLength(60);
+    expect(bcrypt.getRounds(hash)).toBe(12);
   });
 });
