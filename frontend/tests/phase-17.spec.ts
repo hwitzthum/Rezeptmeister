@@ -306,4 +306,39 @@ test.describe("Phase 17 – PWA & Offline-Zugang", () => {
     // Cleanup
     await deleteRecipeViaApi(page, recipeId);
   });
+
+  // ── 17.8 Abmelden leert den Cache des Service Workers ──────────────────────
+
+  test("17.8 Nach dem Abmelden bleiben keine Benutzerdaten im Cache", async ({
+    page,
+  }) => {
+    const cachedPaths = () =>
+      page.evaluate(async () => {
+        const paths: string[] = [];
+        for (const name of await caches.keys()) {
+          const requests = await (await caches.open(name)).keys();
+          paths.push(...requests.map((r) => new URL(r.url).pathname));
+        }
+        return paths;
+      });
+
+    await loginAdmin(page);
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker?.controller));
+    // Der Service Worker speichert jede Antwort, auch Seiten mit Kontodaten.
+    await page.evaluate(() => fetch("/einkaufsliste").then((r) => r.text()));
+    await expect.poll(cachedPaths).toContain("/einkaufsliste");
+
+    await page.goto("/mehr");
+    await warteAufSeitenruhe(page);
+    await page.getByTestId("mehr-signout").click();
+    await page.waitForURL(/\/auth\/anmelden/);
+
+    await expect.poll(cachedPaths).not.toContain("/einkaufsliste");
+    // Die App-Huelle bleibt, sonst funktionierte die Offline-Seite nicht mehr.
+    expect(await cachedPaths()).toContain("/offline");
+
+    // Nach erneuter Anmeldung ist die Einkaufsliste wieder offline verfuegbar.
+    await loginAdmin(page);
+    await expect.poll(cachedPaths, { timeout: 20_000 }).toContain("/einkaufsliste");
+  });
 });

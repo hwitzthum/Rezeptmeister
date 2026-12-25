@@ -5,7 +5,7 @@
 // activate-Handler loescht alle Caches mit abweichendem Namen, erst dadurch
 // wird die vorgehaltene Kopie von /einkaufsliste neu geholt. Ohne das bliebe
 // offline auf ewig der Stand von vor Phase 20 stehen.
-const CACHE_NAME = "rezeptmeister-v4";
+const CACHE_NAME = "rezeptmeister-v5";
 const OFFLINE_URL = "/offline";
 
 // Assets to pre-cache on install.
@@ -160,10 +160,31 @@ self.addEventListener("message", (event) => {
     self.skipWaiting();
   }
 
-  // On logout: wipe all cached responses so no auth data leaks across sessions.
-  if (event.data?.type === "CLEAR_CACHES") {
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))));
+  // Gesendet von der Anmeldeseite (lib/pwa/user-cache.ts): dort endet jede
+  // Abmeldung und jede abgelaufene Sitzung.
+  if (event.data?.type === "CLEAR_USER_DATA") {
+    event.waitUntil(clearUserData());
+  }
+
+  // Nach der Anmeldung: /einkaufsliste fuer den neuen Benutzer vorhalten.
+  if (event.data?.type === "PRECACHE") {
+    event.waitUntil(precache());
   }
 });
+
+// Loescht alles, was Daten eines Benutzers enthalten kann (Seiteninhalte,
+// RSC-Antworten, /einkaufsliste). Die App-Huelle bleibt, sonst ginge ohne Netz
+// auch die Offline-Seite nicht mehr.
+async function clearUserData() {
+  for (const name of await caches.keys()) {
+    const cache = await caches.open(name);
+    for (const request of await cache.keys()) {
+      const { pathname } = new URL(request.url);
+      const isAppShell =
+        pathname === OFFLINE_URL ||
+        pathname.startsWith("/_next/static/") ||
+        pathname.startsWith("/icons/");
+      if (!isAppShell) await cache.delete(request);
+    }
+  }
+}
