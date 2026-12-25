@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { safeCallbackUrl } from "@/lib/callback-url";
+import { clearCachedUserData, precacheForUser } from "@/lib/pwa/user-cache";
 
 const ERROR_MESSAGES: Record<string, string> = {
   CredentialsSignin: "Ungültige E-Mail oder Passwort.",
@@ -30,6 +31,8 @@ function LoginForm() {
     urlError ? (ERROR_MESSAGES[urlError] ?? ERROR_MESSAGES.Default) : null,
   );
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => clearCachedUserData(), []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -57,6 +60,7 @@ function LoginForm() {
     }
 
     if (result?.ok) {
+      precacheForUser();
       router.push(callbackUrl);
       router.refresh();
     }
