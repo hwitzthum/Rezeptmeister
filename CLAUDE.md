@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Rezeptmeister** is a BYOK (Bring Your Own Key) AI-powered recipe management web app for the Swiss market. The full feature spec and implementation roadmap live in `tasks/todo.md` (21 phases, each ending with Playwright E2E tests).
+**Rezeptmeister** is a BYOK (Bring Your Own Key) AI-powered recipe management web app for the Swiss market. The full feature spec and implementation roadmap live in `tasks/todo.md` (22 phases, each ending with Playwright E2E tests).
 
 **Language:** All UI text, DB enums, error messages, and API responses must be in **German (Swiss standard)** — use "ss" not "ß", use Swiss units (dl, EL, TL, KL, °C) throughout.
 
@@ -179,7 +179,7 @@ User-provided AI API keys (Gemini) are stored encrypted in the DB — never in e
 
 ```
 CLAUDE.md            # This file
-tasks/todo.md        # Feature roadmap + 21-phase implementation plan with checkboxes — source of truth
+tasks/todo.md        # Feature roadmap + 22-phase implementation plan with checkboxes — source of truth
 SPEC_1.md            # Phase 19 (Mobile/PWA) spec and progress tracker
 docker-compose.yml   # PostgreSQL/pgvector + FastAPI
 db/init.sql          # Schema DDL + pgvector extension
