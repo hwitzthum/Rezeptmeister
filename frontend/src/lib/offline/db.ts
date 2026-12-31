@@ -129,6 +129,14 @@ export function setOfflineUserId(userId: string): void {
   }
 }
 
+export function clearOfflineUserId(): void {
+  try {
+    localStorage.removeItem(OFFLINE_USER_KEY);
+  } catch {
+    // Private browsing — dann wurde auch nichts gespeichert
+  }
+}
+
 export function getOfflineUserId(): string | null {
   try {
     return localStorage.getItem(OFFLINE_USER_KEY);
