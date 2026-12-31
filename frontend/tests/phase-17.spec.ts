@@ -341,4 +341,90 @@ test.describe("Phase 17 – PWA & Offline-Zugang", () => {
     await loginAdmin(page);
     await expect.poll(cachedPaths, { timeout: 20_000 }).toContain("/einkaufsliste");
   });
+
+  // ── 17.9 Offline-Rezepte nach dem Abmelden ─────────────────────────────────
+
+  test("17.9 Nach dem Abmelden zeigt /offline keine Rezepte der letzten Person", async ({
+    page,
+  }) => {
+    await loginAdmin(page);
+    const recipeId = await createRecipeViaApi(page, "signout");
+    await page.goto(`/rezepte/${recipeId}`);
+    await warteAufSeitenruhe(page);
+    await page.getByTestId("offline-toggle").click();
+    await expect(page.getByText("Rezept offline gespeichert")).toBeVisible({
+      timeout: 10_000,
+    });
+
+    await page.goto("/mehr");
+    await warteAufSeitenruhe(page);
+    await page.getByTestId("mehr-signout").click();
+    await page.waitForURL(/\/auth\/anmelden/);
+    const offlineUserId = () =>
+      page.evaluate(() => localStorage.getItem("offlineUserId"));
+    await expect.poll(offlineUserId).toBeNull();
+
+    await page.goto("/offline");
+    await expect(page.getByText("Keine Rezepte offline gespeichert")).toBeVisible();
+    await expect(page.getByText(`P17-signout-${RUN_ID}`)).toHaveCount(0);
+
+    // Nach erneuter Anmeldung ist das Rezept ohne neues Speichern wieder da.
+    await loginAdmin(page);
+    await expect.poll(offlineUserId).not.toBeNull();
+    await page.goto("/offline");
+    await expect(page.getByTestId("offline-recipe-list")).toContainText(
+      `P17-signout-${RUN_ID}`,
+    );
+
+    // Cleanup
+    await deleteRecipeViaApi(page, recipeId);
+  });
+
+  // ── 17.10 Warteschlange einer anderen Person ───────────────────────────────
+
+  test("17.10 Offene Änderungen einer anderen Person werden nicht gesendet", async ({
+    page,
+  }) => {
+    await loginAdmin(page);
+    await page.goto("/einkaufsliste");
+    await warteAufSeitenruhe(page);
+
+    // Zustand, den eine abgelaufene Sitzung einer anderen Person hinterlaesst.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          localStorage.setItem("offlineUserId", "andere-person");
+          const req = indexedDB.open("rezeptmeister-offline");
+          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            const tx = req.result.transaction("pendingOps", "readwrite");
+            tx.objectStore("pendingOps").add({
+              userId: "andere-person",
+              kind: "clear",
+              payload: {},
+              createdAt: Date.now(),
+            });
+            tx.oncomplete = () => {
+              req.result.close();
+              resolve();
+            };
+            tx.onerror = () => reject(tx.error);
+          };
+        }),
+    );
+
+    const deletes: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "DELETE") deletes.push(r.url());
+    });
+    await page.goto("/");
+    await warteAufSeitenruhe(page);
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("offlineUserId")))
+      .not.toBe("andere-person");
+    // Auch der Replay beim Zurueckkehren in die App darf nichts senden.
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await page.waitForTimeout(1_000);
+    expect(deletes).toEqual([]);
+  });
 });

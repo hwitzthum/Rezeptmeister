@@ -26,7 +26,7 @@ export default async function AppLayout({
         id="main-content"
         className="flex-1 flex flex-col min-w-0 overflow-x-hidden"
       >
-        <OfflineIndicator />
+        <OfflineIndicator userId={session?.user?.id} />
         {children}
         {/* Platzhalter unter der fixierten Tab-Leiste: 64 px Leiste (box-content,
             damit die Safe-Area-Polsterung obendrauf kommt) plus Home-Indicator. */}

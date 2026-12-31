@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { useOnlineStatus } from "@/lib/hooks/useOnlineStatus";
+import { setOfflineUserId } from "@/lib/offline/db";
 import {
   getPendingOpsServerSnapshot,
   getPendingOpsSnapshot,
@@ -10,7 +11,7 @@ import {
   subscribePendingOps,
 } from "@/lib/offline/shopping-sync";
 
-export default function OfflineIndicator() {
+export default function OfflineIndicator({ userId }: { userId?: string }) {
   const isOnline = useOnlineStatus();
   const pendingCount = useSyncExternalStore(
     subscribePendingOps,
@@ -19,10 +20,12 @@ export default function OfflineIndicator() {
   );
 
   // Mounted app-wide, so the queue is replayed on reconnect and on tab focus
-  // even when the shopping list itself is not open.
+  // even when the shopping list itself is not open. The id must be set first:
+  // otherwise the replay would send the previous user's queue with this session.
   useEffect(() => {
+    if (userId) setOfflineUserId(userId);
     startSyncListeners();
-  }, []);
+  }, [userId]);
 
   if (isOnline && pendingCount === 0) return null;
 

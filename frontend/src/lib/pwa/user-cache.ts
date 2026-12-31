@@ -1,3 +1,5 @@
+import { clearOfflineUserId } from "@/lib/offline/db";
+
 /**
  * Haelt den Cache des Service Workers (`public/sw.js`) an die Sitzung gebunden.
  * Er speichert auch Antworten mit Benutzerdaten; ohne Loeschen saehe die
@@ -15,8 +17,13 @@ async function postToServiceWorker(
   }
 }
 
-/** Auf der Anmeldeseite: Daten der letzten Sitzung verwerfen. */
+/**
+ * Auf der Anmeldeseite: Daten der letzten Sitzung verwerfen. Offline
+ * gespeicherte Rezepte bleiben in IndexedDB, aber ohne die gemerkte
+ * Benutzer-ID zeigt `/offline` sie erst nach erneuter Anmeldung wieder an.
+ */
 export function clearCachedUserData(): void {
+  clearOfflineUserId();
   void postToServiceWorker("CLEAR_USER_DATA");
 }
 
