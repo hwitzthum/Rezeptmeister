@@ -107,7 +107,7 @@ export const users = pgTable(
     index("idx_users_email").on(t.email),
     index("idx_users_status").on(t.status),
   ],
-);
+).enableRLS();
 
 // ── images (vor recipes wegen FK) ────────────────────────────────
 export const images = pgTable(
@@ -139,7 +139,7 @@ export const images = pgTable(
     index("idx_images_recipe_id").on(t.recipeId),
     index("idx_images_user_id").on(t.userId),
   ],
-);
+).enableRLS();
 
 // ── recipes ──────────────────────────────────────────────────────
 export const recipes = pgTable(
@@ -180,7 +180,7 @@ export const recipes = pgTable(
     index("idx_recipes_category").on(t.category),
     index("idx_recipes_is_favorite").on(t.userId, t.isFavorite),
   ],
-);
+).enableRLS();
 
 // ── ingredients ───────────────────────────────────────────────────
 export const ingredients = pgTable(
@@ -201,7 +201,7 @@ export const ingredients = pgTable(
     index("idx_ingredients_recipe_id").on(t.recipeId),
     index("idx_ingredients_name_lower").on(sql`lower(trim(${t.name}))`),
   ],
-);
+).enableRLS();
 
 // ── recipe_notes ──────────────────────────────────────────────────
 export const recipeNotes = pgTable(
@@ -231,7 +231,7 @@ export const recipeNotes = pgTable(
       sql`${t.rating} IS NULL OR (${t.rating} >= 1 AND ${t.rating} <= 5)`,
     ),
   ],
-);
+).enableRLS();
 
 // ── recipe_cook_logs ──────────────────────────────────────────────
 // Kochhistorie: ein Eintrag je «gekocht am». Tagesgenau (Zurich-Datum),
@@ -257,7 +257,7 @@ export const recipeCookLogs = pgTable(
     index("idx_recipe_cook_logs_recipe").on(t.userId, t.recipeId, t.cookedOn),
     index("idx_recipe_cook_logs_user_date").on(t.userId, t.cookedOn),
   ],
-);
+).enableRLS();
 
 // ── shopping_list_items ───────────────────────────────────────────
 export const shoppingListItems = pgTable(
@@ -293,7 +293,7 @@ export const shoppingListItems = pgTable(
       sql`coalesce(${t.mealPlanEntryId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
     ),
   ],
-);
+).enableRLS();
 
 // ── meal_plans ────────────────────────────────────────────────────
 export const mealPlans = pgTable(
@@ -318,7 +318,7 @@ export const mealPlans = pgTable(
     index("idx_meal_plans_user_date").on(t.userId, t.date),
     uniqueIndex("idx_meal_plans_unique_slot").on(t.userId, t.date, t.mealType),
   ],
-);
+).enableRLS();
 
 // ── collections ───────────────────────────────────────────────────
 export const collections = pgTable("collections", {
@@ -334,7 +334,7 @@ export const collections = pgTable("collections", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}).enableRLS();
 
 // ── collection_recipes (join table) ───────────────────────────────
 export const collectionRecipes = pgTable(
@@ -349,7 +349,7 @@ export const collectionRecipes = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.collectionId, t.recipeId] })],
-);
+).enableRLS();
 
 // ── Relations ─────────────────────────────────────────────────────
 export const usersRelations = relations(users, ({ many }) => ({
