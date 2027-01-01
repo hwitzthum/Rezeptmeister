@@ -1063,6 +1063,16 @@ this order: FK to `CASCADE`, check for duplicates by the new key, then
 `CREATE UNIQUE INDEX CONCURRENTLY`. `0006_align_with_production.sql` only aligns local Drizzle
 databases; production already has that state.
 
+**`0008_enable_row_level_security.sql` is applied to production by hand**, like every migration
+here. It enables row-level security on all tables of this app. No policies are needed: the app
+connects as the table owner. Paste the file into the SQL editor, then verify (no table of this app
+may be listed):
+
+```sql
+SELECT relname FROM pg_class
+ WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND NOT relrowsecurity;
+```
+
 **`0004_smart_search.sql` is required for search to work at all.** Without `pg_trgm`, the
 `rm_normalize()` function and the two trigram indexes, every query with a search term fails on the
 `word_similarity()` call. Paste `frontend/drizzle/0004_smart_search.sql` into the SQL editor, then
