@@ -968,7 +968,7 @@ Production uses **Supabase Storage** instead of local filesystem. Both Vercel an
 | **Upload** (frontend) | Next.js API route → `@supabase/supabase-js` → Supabase Storage bucket |
 | **Serving** | `/api/uploads/*` → 302 redirect to Supabase CDN signed URL |
 | **AI image generation** (backend) | FastAPI → Gemini API → upload bytes to Supabase Storage REST API |
-| **OCR / Embedding** (backend) | Downloads image from Supabase public URL → temp file → process → cleanup |
+| **OCR / Embedding** (backend) | Downloads image from Supabase authenticated URL → temp file → process → cleanup |
 | **Delete** | Removes from both DB and Supabase Storage |
 
 In local development, the backend falls back to local filesystem (`uploads/`) when `SUPABASE_URL` is not set.
@@ -1124,7 +1124,7 @@ The same codebase runs in both environments. The only difference is environment 
 | **Database** | Local Docker PostgreSQL on port 5434 | Supabase pooler on port 6543 |
 | **Image storage** | Local `uploads/` directory | Supabase Storage bucket |
 | **Image serving** | Next.js reads from filesystem | 302 redirect to Supabase CDN |
-| **Backend image access** | Reads from local disk | Downloads from Supabase public URL |
+| **Backend image access** | Reads from local disk | Downloads from Supabase authenticated URL |
 
 ### Developing a New Feature
 
